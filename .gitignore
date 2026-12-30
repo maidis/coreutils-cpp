@@ -36,6 +36,10 @@ cmake-build-*/
 *.out
 *.app
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Editor / OS
 .DS_Store
 .vscode/
