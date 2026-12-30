@@ -9,8 +9,14 @@ project(coreutils-cpp
 # ---------------------------------------------------------------------------
 # C++26 standard configuration (portable across Clang, GCC, and MSVC)
 # ---------------------------------------------------------------------------
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    # MSVC enables C++23/C++26 features via /std:c++latest rather than CXX26
+    set(CMAKE_CXX_STANDARD 23)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+else()
+    set(CMAKE_CXX_STANDARD 26)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(COREUTILS_BUILD_TESTS "Build unit and integration test suite" ON)
@@ -55,10 +61,14 @@ if(COREUTILS_BOOST_FOUND)
 endif()
 
 if(MSVC)
-    target_compile_options(coreutils_common PUBLIC /W4 /utf-8 /permissive-)
+    target_compile_options(coreutils_common PUBLIC /std:c++latest /Zc:__cplusplus /W4 /utf-8 /permissive-)
     target_compile_definitions(coreutils_common PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
     target_compile_options(coreutils_common PUBLIC -Wall -Wextra -Wpedantic)
+endif()
+
+if(WIN32)
+    target_link_libraries(coreutils_common PUBLIC advapi32)
 endif()
 
 # ---------------------------------------------------------------------------
