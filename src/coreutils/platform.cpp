@@ -458,7 +458,12 @@ change_owner(const std::filesystem::path& path,
 
 bool is_tty(int fd) noexcept {
 #if defined(_WIN32)
-    return _isatty(fd) != 0;
+    // MSVCRT _isatty() returns true for the NUL device; verify an actual console handle.
+    if (!_isatty(fd)) return false;
+    const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD mode = 0;
+    return GetConsoleMode(h, &mode) != 0;
 #else
     return ::isatty(fd) != 0;
 #endif
@@ -466,7 +471,7 @@ bool is_tty(int fd) noexcept {
 
 std::optional<std::string> tty_name(int fd) {
 #if defined(_WIN32)
-    if (_isatty(fd)) return "CON";
+    if (is_tty(fd)) return "CON";
     return std::nullopt;
 #else
     const char* name = ::ttyname(fd);
@@ -735,6 +740,9 @@ std::expected<std::vector<MountInfo>, std::string> get_mounts() {
 
 std::expected<MountInfo, std::string> get_mount_for_path(const std::filesystem::path& path) {
 #if defined(_WIN32)
+    if (GetFileAttributesW(path.wstring().c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return std::unexpected(std::format("{}: No such file or directory", path.string()));
+    }
     std::error_code ec;
     auto abs = std::filesystem::absolute(path, ec);
     auto root = abs.root_path().string();

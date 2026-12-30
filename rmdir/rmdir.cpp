@@ -102,7 +102,12 @@ RemoveResult remove_single_dir(const std::filesystem::path& path, bool ignore_no
         if (ignore_non_empty && (err == ERROR_DIR_NOT_EMPTY || is_directory_non_empty(path))) {
             return {false, true, {}};
         }
-        return {false, false, std::format("failed to remove '{}': error {}", path.string(), err)};
+        std::string reason;
+        if (err == ERROR_DIR_NOT_EMPTY) reason = "Directory not empty";
+        else if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) reason = "No such file or directory";
+        else if (err == ERROR_ACCESS_DENIED) reason = "Permission denied";
+        else reason = std::format("error {}", err);
+        return {false, false, std::format("failed to remove '{}': {}", path.string(), reason)};
     }
     return {true, false, {}};
 #else

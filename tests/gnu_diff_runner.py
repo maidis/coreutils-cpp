@@ -195,7 +195,7 @@ def normalize_output(data: bytes, work_dir: Path, exe_path: Path, util: str, nor
         if variant:
             text = text.replace(variant, "<WORK>")
     # Normalize program path prefix in stderr diagnostics (e.g., /usr/bin/cat: -> <PROG>:)
-    for pvar in {str(exe_path), exe_path.name, f"g{util}", util}:
+    for pvar in {str(exe_path), exe_path.name, f"/usr/bin/{util}", f"/bin/{util}", f"g{util}", util}:
         if pvar:
             text = re.sub(rf"(?m)^{re.escape(pvar)}:", "<PROG>:", text)
             text = text.replace(f"Try '{pvar} --help'", "Try '<PROG> --help'")
@@ -313,7 +313,14 @@ class DifferentialHarness:
                 out = proc.stdout.read(max_stdout_bytes)
                 proc.stdout.close()
                 self._kill_tree(proc)
-                _, err = proc.communicate(timeout=5)
+                err = b""
+                if proc.stderr is not None:
+                    try:
+                        err = proc.stderr.read()
+                    except Exception:
+                        pass
+                    proc.stderr.close()
+                proc.wait(timeout=5)
                 return 0, out, err
             out, err = proc.communicate(input=stdin_bytes, timeout=10)
             return proc.returncode, out, err

@@ -38,9 +38,11 @@
 #include <vector>
 
 #if defined(_WIN32)
+#include <io.h>
 #include <windows.h>
 #else
 #include <signal.h>
+#include <sys/stat.h>
 #endif
 
 namespace {
@@ -128,6 +130,21 @@ std::optional<std::uint64_t> tell_pos(std::FILE* fp) noexcept {
 }
 
 std::optional<std::uint64_t> seekable_file_size(std::FILE* fp) noexcept {
+    // Only seek on actual regular disk files (on Windows MSVCRT, _fseeki64 succeeds on pipes!)
+#if defined(_WIN32)
+    const int fd = _fileno(fp);
+    if (fd < 0) return std::nullopt;
+    const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    if (h == INVALID_HANDLE_VALUE || GetFileType(h) != FILE_TYPE_DISK) {
+        return std::nullopt;
+    }
+#else
+    struct stat st{};
+    const int fd = fileno(fp);
+    if (fd < 0 || ::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return std::nullopt;
+    }
+#endif
     const auto cur = tell_pos(fp);
     if (!cur) return std::nullopt;
 #if defined(_WIN32)
