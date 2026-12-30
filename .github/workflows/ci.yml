@@ -62,6 +62,7 @@ jobs:
           fi
 
       - name: Build all 90 utilities & unit tests
+        id: build
         shell: bash
         run: cmake --build build --config Release --parallel 4
 
@@ -70,6 +71,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure -V
 
       - name: Run GNU Coreutils Differential Test Suite (${{ matrix.os_slug }})
+        if: always() && steps.build.outcome == 'success'
         shell: bash
         run: |
           mkdir -p reports

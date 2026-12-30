@@ -38,6 +38,9 @@
 
 #if defined(__sun) || defined(__SVR4)
 #  include <sys/systeminfo.h>
+#elif defined(__APPLE__)
+#  include <mach/machine.h>
+#  include <sys/sysctl.h>
 #endif
 
 namespace {
@@ -96,6 +99,15 @@ std::string detect_processor(const coreutils::platform::SystemInfo& info) {
     char buf[256]{};
     if (::sysinfo(SI_ARCHITECTURE, buf, sizeof(buf)) >= 0 && buf[0] != '\0') {
         return std::string(buf);
+    }
+#elif defined(__APPLE__)
+    (void)info;
+    cpu_type_t cputype = 0;
+    std::size_t len = sizeof(cputype);
+    if (::sysctlbyname("hw.cputype", &cputype, &len, nullptr, 0) == 0) {
+        if (cputype == CPU_TYPE_ARM64 || cputype == CPU_TYPE_ARM) return "arm";
+        if (cputype == CPU_TYPE_X86_64 || cputype == CPU_TYPE_X86) return "i386";
+        if (cputype == CPU_TYPE_POWERPC || cputype == CPU_TYPE_POWERPC64) return "powerpc";
     }
 #elif defined(__linux__)
     if (!info.machine.empty()) return info.machine;

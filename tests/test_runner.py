@@ -467,6 +467,9 @@ class SandboxedRunner:
         tmp = self.work_dir
 
         # --- Batch 1: Shell & Identity ---
+        def norm(b: bytes) -> bytes:
+            return b.replace(b"\r\n", b"\n") if IS_WIN else b
+
         self.check(self.run("true").returncode == 0, "true")
         self.check(self.run("false").returncode == 1, "false")
 
@@ -488,20 +491,20 @@ class SandboxedRunner:
         self.check(all(l.rstrip(b"\r\n") == b"hello world" for l in lines), "yes:multi-arg", repr(lines))
 
         r = self.run("echo", ["-n", "abc", "def"])
-        self.check(r.stdout == b"abc def" and r.returncode == 0, "echo:-n", repr(r.stdout))
+        self.check(norm(r.stdout) == b"abc def" and r.returncode == 0, "echo:-n", repr(r.stdout))
         r = self.run("echo", ["-e", r"a\tb\nc"])
-        self.check(r.stdout == b"a\tb\nc\n", "echo:-e", repr(r.stdout))
+        self.check(norm(r.stdout) == b"a\tb\nc\n", "echo:-e", repr(r.stdout))
 
         r = self.run("printf", ["%s=%04d\n", "x", "7", "y", "42"])
-        self.check(r.stdout == b"x=0007\ny=0042\n", "printf:repeat", repr(r.stdout))
+        self.check(norm(r.stdout) == b"x=0007\ny=0042\n", "printf:repeat", repr(r.stdout))
         r = self.run("printf", ["%d", "'A"])
-        self.check(r.stdout == b"65", "printf:char-const", repr(r.stdout))
+        self.check(norm(r.stdout) == b"65", "printf:char-const", repr(r.stdout))
 
         r = self.run("pwd", ["-P"], cwd=tmp)
         self.check(r.returncode == 0 and Path(r.stdout.decode().strip()).resolve() == tmp.resolve(), "pwd:-P")
 
         self.check(self.run("basename", ["/usr/bin/sort"]).stdout.strip() == b"sort", "basename:basic")
-        self.check(self.run("basename", ["-s", ".cpp", "a/foo.cpp", "b/bar.cpp"]).stdout == b"foo\nbar\n", "basename:-s")
+        self.check(norm(self.run("basename", ["-s", ".cpp", "a/foo.cpp", "b/bar.cpp"]).stdout) == b"foo\nbar\n", "basename:-s")
         self.check(self.run("basename", ["///"]).stdout.strip() == b"/", "basename:root")
 
         self.check(self.run("dirname", ["/usr/bin/"]).stdout.strip() == b"/usr", "dirname:basic")
@@ -606,8 +609,10 @@ class SandboxedRunner:
 
         rl_link = tmp / "rl.lnk"
         os.symlink(str(meta_f), str(rl_link))
-        self.check(self.run("readlink", ["-f", str(rl_link)]).stdout.decode().strip() == str(meta_f.resolve()), "readlink:-f")
-        self.check(self.run("realpath", [str(rl_link)]).stdout.decode().strip() == str(meta_f.resolve()), "realpath")
+        r_rl = self.run("readlink", ["-f", str(rl_link)])
+        self.check(r_rl.returncode == 0 and Path(r_rl.stdout.decode().strip()).resolve() == meta_f.resolve(), "readlink:-f", repr(r_rl.stdout))
+        r_rp = self.run("realpath", [str(rl_link)])
+        self.check(r_rp.returncode == 0 and Path(r_rp.stdout.decode().strip()).resolve() == meta_f.resolve(), "realpath", repr(r_rp.stdout))
         r_mkt = self.run("mktemp", ["-p", str(tmp), "cu.XXXXXX"])
         mkt_path = Path(r_mkt.stdout.decode().strip())
         self.check(r_mkt.returncode == 0 and mkt_path.exists() and self._is_within(mkt_path, self.sandbox_root), "mktemp")
@@ -639,34 +644,34 @@ class SandboxedRunner:
 
         tee_f = tmp / "tee.out"
         r_tee = self.run("tee", [str(tee_f)], stdin_bytes=b"tee_data\n")
-        self.check(r_tee.returncode == 0 and r_tee.stdout == b"tee_data\n" and tee_f.read_bytes() == b"tee_data\n", "tee")
+        self.check(r_tee.returncode == 0 and norm(r_tee.stdout) == b"tee_data\n" and norm(tee_f.read_bytes()) == b"tee_data\n", "tee")
 
         sp_dir = tmp / "split_dir"
         sp_dir.mkdir()
         sp_in = sp_dir / "in.txt"
-        sp_in.write_text("1\n2\n3\n4\n5\n")
-        self.check(self.run("split", ["-l", "2", str(sp_in), str(sp_dir / "part_")]).returncode == 0 and (sp_dir / "part_ac").read_text() == "5\n", "split:-l")
+        sp_in.write_bytes(b"1\n2\n3\n4\n5\n")
+        self.check(self.run("split", ["-l", "2", str(sp_in), str(sp_dir / "part_")]).returncode == 0 and (sp_dir / "part_ac").read_bytes() == b"5\n", "split:-l")
 
         csp_dir = tmp / "csplit_dir"
         csp_dir.mkdir()
         csp_in = csp_dir / "in.txt"
-        csp_in.write_text("hdr\n---\nbody\n")
-        self.check(self.run("csplit", ["-f", str(csp_dir / "sec"), str(csp_in), "/---/"]).returncode == 0 and (csp_dir / "sec00").read_text() == "hdr\n", "csplit")
+        csp_in.write_bytes(b"hdr\n---\nbody\n")
+        self.check(self.run("csplit", ["-f", str(csp_dir / "sec"), str(csp_in), "/---/"]).returncode == 0 and (csp_dir / "sec00").read_bytes() == b"hdr\n", "csplit")
 
         # --- Batch 7: Stream Viewing, Encoding & Checksums ---
-        self.check(self.run("cat", ["-n"], stdin_bytes=b"a\nb\n").stdout == b"     1\ta\n     2\tb\n", "cat:-n")
-        self.check(self.run("tac", stdin_bytes=b"1\n2\n3\n").stdout == b"3\n2\n1\n", "tac")
-        self.check(self.run("head", ["-n", "2"], stdin_bytes=b"1\n2\n3\n4\n").stdout == b"1\n2\n", "head:-n")
-        self.check(self.run("head", ["-n", "-2"], stdin_bytes=b"1\n2\n3\n4\n").stdout == b"1\n2\n", "head:-n-neg")
-        self.check(self.run("tail", ["-n", "2"], stdin_bytes=b"1\n2\n3\n4\n").stdout == b"3\n4\n", "tail:-n")
-        self.check(self.run("tail", ["-n", "+3"], stdin_bytes=b"1\n2\n3\n4\n").stdout == b"3\n4\n", "tail:+3")
-        self.check(self.run("nl", stdin_bytes=b"a\n\nb\n").stdout == b"     1\ta\n       \n     2\tb\n", "nl")
+        self.check(norm(self.run("cat", ["-n"], stdin_bytes=b"a\nb\n").stdout) == b"     1\ta\n     2\tb\n", "cat:-n")
+        self.check(norm(self.run("tac", stdin_bytes=b"1\n2\n3\n").stdout) == b"3\n2\n1\n", "tac")
+        self.check(norm(self.run("head", ["-n", "2"], stdin_bytes=b"1\n2\n3\n4\n").stdout) == b"1\n2\n", "head:-n")
+        self.check(norm(self.run("head", ["-n", "-2"], stdin_bytes=b"1\n2\n3\n4\n").stdout) == b"1\n2\n", "head:-n-neg")
+        self.check(norm(self.run("tail", ["-n", "2"], stdin_bytes=b"1\n2\n3\n4\n").stdout) == b"3\n4\n", "tail:-n")
+        self.check(norm(self.run("tail", ["-n", "+3"], stdin_bytes=b"1\n2\n3\n4\n").stdout) == b"3\n4\n", "tail:+3")
+        self.check(norm(self.run("nl", stdin_bytes=b"a\n\nb\n").stdout) == b"     1\ta\n       \n     2\tb\n", "nl")
         self.check(self.run("od", ["-An", "-tx1"], stdin_bytes=b"AB").stdout.strip() == b"41 42", "od:-tx1")
 
         raw = b"Hello C++26 Coreutils!\x00\xff"
         b64_expected = base64.b64encode(raw) + b"\n"
         r_enc = self.run("base64", stdin_bytes=raw)
-        self.check(r_enc.stdout == b64_expected, "base64:encode", repr(r_enc.stdout))
+        self.check(norm(r_enc.stdout) == b64_expected, "base64:encode", repr(r_enc.stdout))
         r_dec = self.run("base64", ["-d"], stdin_bytes=r_enc.stdout)
         self.check(r_dec.stdout == raw, "base64:decode")
 
@@ -683,39 +688,39 @@ class SandboxedRunner:
         # --- Batch 8: Text Filtering, Columns & Formatting ---
         r_wc = self.run("wc", ["-l", "-w", "-c"], stdin_bytes=b"one two\nthree\n")
         self.check(r_wc.stdout.split() == [b"2", b"3", b"14"], "wc", repr(r_wc.stdout))
-        self.check(self.run("cut", ["-d:", "-f1,3"], stdin_bytes=b"a:b:c:d\n").stdout == b"a:c\n", "cut:-d-f")
-        self.check(self.run("paste", ["-s", "-d,"], stdin_bytes=b"1\n2\n3\n").stdout == b"1,2,3\n", "paste:-s")
-        self.check(self.run("tr", ["[:lower:]", "[:upper:]"], stdin_bytes=b"hello 123").stdout == b"HELLO 123", "tr:classes")
-        self.check(self.run("tr", ["-ds", "0-9", " "], stdin_bytes=b"a  123   b").stdout == b"a b", "tr:-ds")
-        self.check(self.run("expand", ["-t", "4"], stdin_bytes=b"a\tb\n").stdout == b"a   b\n", "expand:-t4")
-        self.check(self.run("unexpand", ["-a", "-t", "4"], stdin_bytes=b"a   b\n").stdout == b"a\tb\n", "unexpand:-a-t4")
+        self.check(norm(self.run("cut", ["-d:", "-f1,3"], stdin_bytes=b"a:b:c:d\n").stdout) == b"a:c\n", "cut:-d-f")
+        self.check(norm(self.run("paste", ["-s", "-d,"], stdin_bytes=b"1\n2\n3\n").stdout) == b"1,2,3\n", "paste:-s")
+        self.check(norm(self.run("tr", ["[:lower:]", "[:upper:]"], stdin_bytes=b"hello 123").stdout) == b"HELLO 123", "tr:classes")
+        self.check(norm(self.run("tr", ["-ds", "0-9", " "], stdin_bytes=b"a  123   b").stdout) == b"a b", "tr:-ds")
+        self.check(norm(self.run("expand", ["-t", "4"], stdin_bytes=b"a\tb\n").stdout) == b"a   b\n", "expand:-t4")
+        self.check(norm(self.run("unexpand", ["-a", "-t", "4"], stdin_bytes=b"a   b\n").stdout) == b"a\tb\n", "unexpand:-a-t4")
         self.check(b"hello" in self.run("fold", ["-w", "5"], stdin_bytes=b"hello world\n").stdout, "fold")
         self.check(self.run("fmt", ["-w", "20"], stdin_bytes=b"this is a test paragraph for fmt wrapping\n").returncode == 0, "fmt")
-        self.check(self.run("pr", ["-t"], stdin_bytes=b"line1\nline2\n").stdout == b"line1\nline2\n", "pr:-t")
+        self.check(norm(self.run("pr", ["-t"], stdin_bytes=b"line1\nline2\n").stdout) == b"line1\nline2\n", "pr:-t")
         self.check(b"coreutils" in self.run("ptx", stdin_bytes=b"modern cpp coreutils\n").stdout, "ptx")
 
         # --- Batch 9: Sorting, Sets, Math & Sequences ---
-        self.check(self.run("sort", ["-n"], stdin_bytes=b"10\n2\n1\n20\n").stdout == b"1\n2\n10\n20\n", "sort:-n")
-        self.check(self.run("sort", ["-V"], stdin_bytes=b"v1.10\nv1.2\nv1.1\n").stdout == b"v1.1\nv1.2\nv1.10\n", "sort:-V")
+        self.check(norm(self.run("sort", ["-n"], stdin_bytes=b"10\n2\n1\n20\n").stdout) == b"1\n2\n10\n20\n", "sort:-n")
+        self.check(norm(self.run("sort", ["-V"], stdin_bytes=b"v1.10\nv1.2\nv1.1\n").stdout) == b"v1.1\nv1.2\nv1.10\n", "sort:-V")
         self.check(self.run("uniq", ["-c"], stdin_bytes=b"a\na\nb\n").stdout.strip().startswith(b"2 a"), "uniq:-c")
 
         c1 = tmp / "c1.txt"
         c2 = tmp / "c2.txt"
-        c1.write_text("a\nb\nc\n")
-        c2.write_text("b\nc\nd\n")
-        self.check(self.run("comm", ["-12", str(c1), str(c2)]).stdout == b"b\nc\n", "comm:-12")
+        c1.write_bytes(b"a\nb\nc\n")
+        c2.write_bytes(b"b\nc\nd\n")
+        self.check(norm(self.run("comm", ["-12", str(c1), str(c2)]).stdout) == b"b\nc\n", "comm:-12")
 
         j1 = tmp / "j1.txt"
         j2 = tmp / "j2.txt"
-        j1.write_text("1 alpha\n2 beta\n")
-        j2.write_text("1 one\n2 two\n")
-        self.check(self.run("join", [str(j1), str(j2)]).stdout == b"1 alpha one\n2 beta two\n", "join")
+        j1.write_bytes(b"1 alpha\n2 beta\n")
+        j2.write_bytes(b"1 one\n2 two\n")
+        self.check(norm(self.run("join", [str(j1), str(j2)]).stdout) == b"1 alpha one\n2 beta two\n", "join")
 
         r_shuf = self.run("shuf", ["-i", "1-5"])
         self.check(sorted(r_shuf.stdout.decode().split()) == ["1", "2", "3", "4", "5"], "shuf:-i")
 
-        self.check(self.run("seq", ["-w", "8", "10"]).stdout == b"08\n09\n10\n", "seq:-w")
-        self.check(self.run("seq", ["0", "0.5", "1.5"]).stdout == b"0.0\n0.5\n1.0\n1.5\n", "seq:float")
+        self.check(norm(self.run("seq", ["-w", "8", "10"]).stdout) == b"08\n09\n10\n", "seq:-w")
+        self.check(norm(self.run("seq", ["0", "0.5", "1.5"]).stdout) == b"0.0\n0.5\n1.0\n1.5\n", "seq:float")
 
         self.check(self.run("expr", ["2", "+", "3", "*", "4"]).stdout.strip() == b"14", "expr:precedence")
         self.check(self.run("expr", ["foobar", ":", r"foo\(.*\)"]).stdout.strip() == b"bar", "expr:regex")
@@ -728,7 +733,7 @@ class SandboxedRunner:
         self.check(self.run("numfmt", ["--from=iec", "2K"]).stdout.strip() == b"2048", "numfmt:from-iec")
 
         r_ts = self.run("tsort", stdin_bytes=b"a b\nb c\nc d\n")
-        self.check(r_ts.stdout == b"a\nb\nc\nd\n", "tsort", repr(r_ts.stdout))
+        self.check(norm(r_ts.stdout) == b"a\nb\nc\nd\n", "tsort", repr(r_ts.stdout))
 
         # --- Strict stderr / stdout / exit-code contract verification ---
         for util, err_args, expected_rc in [

@@ -976,7 +976,11 @@ exec_command(const std::vector<std::string>& argv,
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     if (!CreateProcessA(nullptr, cmdline.data(), nullptr, nullptr, TRUE, 0, env_ptr, nullptr, &si, &pi)) {
-        return std::unexpected(std::format("'{}': cannot execute command", argv[0]));
+        const DWORD err = GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+            return std::unexpected(std::format("'{}': No such file or directory", argv[0]));
+        }
+        return std::unexpected(std::format("'{}': Permission denied", argv[0]));
     }
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD exit_code = 0;
