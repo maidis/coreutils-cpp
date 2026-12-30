@@ -240,7 +240,7 @@ struct PrintfEngine {
     std::string_view prog;
     std::span<const std::string_view> args;
     std::size_t arg_idx = 0;
-    std::string output;
+    std::string output = {};
     int exit_status = coreutils::exit_code::kSuccess;
     bool stopped = false;
 

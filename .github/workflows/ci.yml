@@ -63,7 +63,7 @@ jobs:
 
       - name: Build all 90 utilities & unit tests
         shell: bash
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel 4
 
       - name: Run CTest (unit + sandboxed stdout/stderr/exit-code tests)
         shell: bash

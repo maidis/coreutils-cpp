@@ -60,7 +60,7 @@ jobs:
           else
             cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
           fi
-          cmake --build build --config Release --parallel
+          cmake --build build --config Release --parallel 4
 
       - name: Verify CTest before packaging
         shell: bash
