@@ -1,6 +1,6 @@
 # GNU Coreutils Differential Report — macos
 
-- **Generated:** 2026-12-30 21:18:18 UTC
+- **Generated:** 2026-12-30 21:27:41 UTC
 - **Platform:** `Darwin 24.6.0 (arm64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.12`
 - **Sandbox:** macOS Seatbelt kernel sandbox + POSIX rlimits
@@ -10,9 +10,9 @@
 | Metric | Count |
 | :--- | ---: |
 | Total test cases (across 90 utilities) | 240 |
-| Exact match (exit code + stdout + stderr + fs) | 229 |
+| Exact match (exit code + stdout + stderr + fs) | 230 |
 | Functional match (stderr wording differs only) | 0 |
-| Functional differences (exit code / stdout / stderr presence / fs) | 3 |
+| Functional differences (exit code / stdout / stderr presence / fs) | 2 |
 | Skipped (OS-specific or reference binary unavailable) | 8 |
 
 ## Per-Utility Parity Matrix (90 / 90)
@@ -100,7 +100,7 @@
 | `truncate` | **EXACT** | 2 | 0 | 0 | 0 |
 | `tsort` | **EXACT** | 2 | 0 | 0 | 0 |
 | `tty` | **EXACT** | 2 | 0 | 0 | 0 |
-| `uname` | **DIFF** | 2 | 0 | 1 | 0 |
+| `uname` | **EXACT** | 3 | 0 | 0 | 0 |
 | `unexpand` | **EXACT** | 2 | 0 | 0 | 0 |
 | `uniq` | **EXACT** | 5 | 0 | 0 | 0 |
 | `unlink` | **EXACT** | 2 | 0 | 0 | 0 |
@@ -110,7 +110,7 @@
 | `whoami` | **EXACT** | 1 | 0 | 0 | 0 |
 | `yes` | **EXACT** | 2 | 0 | 0 | 0 |
 
-## Functional Differences (3)
+## Functional Differences (2)
 
 ### `fmt` — `wrap-20`
 - **Args:** `['-w', '20']`
@@ -141,20 +141,6 @@
 -hello world.  second sentence.
 +hello world.  second
 +sentence.
-
-```
-
-### `uname` — `all`
-- **Args:** `['-a']`
-- **Mismatch:** stdout
-- **Exit Code:** GNU=`0` vs coreutils-cpp=`0`
-- **Stdout Diff:**
-```diff
---- GNU stdout
-+++ coreutils-cpp stdout
-@@ -1 +1 @@
--Darwin iad20-eo1213-1f8c69cb-1be9-4bea-9447-19e51a418a66-2A6622D07C78.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE arm64 arm Darwin
-+Darwin iad20-eo1213-1f8c69cb-1be9-4bea-9447-19e51a418a66-2A6622D07C78.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE arm64 Darwin
 
 ```
 

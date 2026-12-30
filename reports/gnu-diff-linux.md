@@ -1,7 +1,7 @@
 # GNU Coreutils Differential Report — linux
 
-- **Generated:** 2026-12-30 21:19:40 UTC
-- **Platform:** `Linux 7.0.0-1020-azure (x86_64)`
+- **Generated:** 2026-12-30 21:28:54 UTC
+- **Platform:** `Linux 7.0.0-1018-aws (x86_64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.4`
 - **Sandbox:** POSIX rlimits + isolated workspaces
 
