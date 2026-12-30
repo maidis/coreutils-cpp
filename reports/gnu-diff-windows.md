@@ -1,6 +1,6 @@
 # GNU Coreutils Differential Report — windows
 
-- **Generated:** 2026-12-30 23:26:20 UTC
+- **Generated:** 2026-12-30 23:35:27 UTC
 - **Platform:** `Windows 2025Server (AMD64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.0`
 - **Sandbox:** Windows isolated process groups + workspaces
@@ -332,7 +332,7 @@ coreutils-cpp stderr:
 --- GNU stdout
 +++ coreutils-cpp stdout
 @@ -1 +1 @@
--/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_q5erdv_h/c0155_pwd/gnu/work
+-/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_qo5aovm8/c0155_pwd/gnu/work
 +<WORK>
 
 ```
@@ -346,7 +346,7 @@ coreutils-cpp stderr:
 --- GNU stdout
 +++ coreutils-cpp stdout
 @@ -1 +1 @@
--/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_q5erdv_h/c0156_pwd/gnu/work
+-/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_qo5aovm8/c0156_pwd/gnu/work
 +<WORK>
 
 ```
