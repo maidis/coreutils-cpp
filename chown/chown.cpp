@@ -216,7 +216,9 @@ bool process_path(const std::filesystem::path& path,
     auto st = coreutils::platform::stat_file(path, follow_chown);
     if (!st) {
         if (!opts.quiet) {
-            coreutils::error_msg(prog, "cannot access '{}': {}", path.string(), st.error());
+            std::string_view reason = st.error();
+            if (const auto pos = reason.find(": "); pos != std::string_view::npos) reason.remove_prefix(pos + 2);
+            coreutils::error_msg(prog, "cannot access '{}': {}", path.string(), reason);
         }
         return false;
     }

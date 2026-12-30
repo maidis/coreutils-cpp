@@ -119,11 +119,17 @@ if(COREUTILS_BUILD_TESTS)
     endif()
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
+    option(COREUTILS_ALLOW_CI_PRIVILEGED_TESTS "Allow sandboxed tests under CI Administrator/root (CI VMs only)" OFF)
+    set(_ci_priv_flag "")
+    if(COREUTILS_ALLOW_CI_PRIVILEGED_TESTS)
+        list(APPEND _ci_priv_flag "--i-know-what-i-am-doing-allow-root")
+    endif()
     if(Python3_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_runner.py")
         add_test(
             NAME coreutils_integration_tests
             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_runner.py"
                     --bin-dir "$<TARGET_FILE_DIR:cu_true>"
+                    ${_ci_priv_flag}
         )
     endif()
     if(Python3_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/gnu_diff_runner.py")
@@ -137,6 +143,7 @@ if(COREUTILS_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/gnu_diff_runner.py"
                     --bin-dir "$<TARGET_FILE_DIR:cu_true>"
                     --report "${CMAKE_BINARY_DIR}/gnu-diff-report.md"
+                    ${_ci_priv_flag}
                     ${_gnu_diff_extra}
         )
     endif()

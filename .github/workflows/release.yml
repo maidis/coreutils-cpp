@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
           else
             cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
           fi

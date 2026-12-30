@@ -129,7 +129,7 @@ def detect_gnu_binary(util: str, gnu_bin_dir: Optional[Path]) -> Optional[Path]:
         ):
             candidates.append(d / f"{util}.exe")
     else:
-        for d in (Path("/usr/bin"), Path("/bin")):
+        for d in (Path("/usr/bin"), Path("/bin"), Path("/usr/sbin"), Path("/sbin")):
             candidates.append(d / util)
 
     for c in candidates:
@@ -350,6 +350,14 @@ class DifferentialHarness:
         gnu_bin = detect_gnu_binary(case.util, self.gnu_bin_dir)
         if not gnu_bin:
             return CaseOutcome(case.util, case.case_id, "SKIPPED", case.args, skip_reason="Reference GNU coreutils binary not installed on this runner")
+        # On Ubuntu/Debian, /usr/bin/kill is from procps-ng, not GNU coreutils; verify before comparing
+        if case.util == "kill" and not IS_WIN:
+            try:
+                vr = subprocess.run([str(gnu_bin), "--version"], capture_output=True, text=True, timeout=5)
+                if "GNU coreutils" not in (vr.stdout + vr.stderr):
+                    return CaseOutcome(case.util, case.case_id, "SKIPPED", case.args, skip_reason="Reference kill binary is not GNU coreutils (e.g. procps-ng)")
+            except Exception:
+                pass
 
         case_root = self.sandbox_root / f"c{idx:04d}_{case.util}"
         gnu_work = case_root / "gnu" / "work"

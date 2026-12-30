@@ -91,22 +91,30 @@ void print_help(std::string_view prog) {
     std::println("      --version            output version information and exit");
 }
 
-std::string detect_processor() {
+std::string detect_processor(const coreutils::platform::SystemInfo& info) {
 #if defined(SI_ARCHITECTURE)
     char buf[256]{};
     if (::sysinfo(SI_ARCHITECTURE, buf, sizeof(buf)) >= 0 && buf[0] != '\0') {
         return std::string(buf);
     }
+#elif defined(__linux__)
+    if (!info.machine.empty()) return info.machine;
+#else
+    (void)info;
 #endif
     return "unknown";
 }
 
-std::string detect_hardware_platform() {
+std::string detect_hardware_platform(const coreutils::platform::SystemInfo& info) {
 #if defined(SI_PLATFORM)
     char buf[256]{};
     if (::sysinfo(SI_PLATFORM, buf, sizeof(buf)) >= 0 && buf[0] != '\0') {
         return std::string(buf);
     }
+#elif defined(__linux__)
+    if (!info.machine.empty()) return info.machine;
+#else
+    (void)info;
 #endif
     return "unknown";
 }
@@ -209,8 +217,8 @@ int main(int argc, char* argv[]) {
     }
 
     const coreutils::platform::SystemInfo info = coreutils::platform::get_system_info();
-    const std::string processor = detect_processor();
-    const std::string hardware_platform = detect_hardware_platform();
+    const std::string processor = detect_processor(info);
+    const std::string hardware_platform = detect_hardware_platform(info);
 
     struct FieldEntry {
         Field flag;

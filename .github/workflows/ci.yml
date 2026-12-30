@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
           else
             cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
           fi
@@ -78,11 +78,16 @@ jobs:
             BIN_DIR="build/bin/Release"
           fi
           PYTHON_CMD="$(command -v python3 || command -v python)"
+          EXTRA_FLAGS=""
+          if [ "${{ matrix.os_slug }}" = "windows" ]; then
+            EXTRA_FLAGS="--i-know-what-i-am-doing-allow-root"
+          fi
           "${PYTHON_CMD}" tests/gnu_diff_runner.py \
             --bin-dir "${BIN_DIR}" \
             --gnu-bin-dir "${{ matrix.gnu_bin_dir }}" \
             --os-name "${{ matrix.os_slug }}" \
-            --report "reports/gnu-diff-${{ matrix.os_slug }}.md"
+            --report "reports/gnu-diff-${{ matrix.os_slug }}.md" \
+            ${EXTRA_FLAGS}
           cat "reports/gnu-diff-${{ matrix.os_slug }}.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload GNU diff report artifact (${{ matrix.os_slug }})

@@ -331,7 +331,9 @@ bool shred_file(const std::filesystem::path& path,
                 std::string_view prog) {
     auto st = coreutils::platform::stat_file(path, true);
     if (!st) {
-        coreutils::error_msg(prog, "{}: failed to open for writing: {}", path.string(), st.error());
+        std::string_view reason = st.error();
+        if (const auto pos = reason.find(": "); pos != std::string_view::npos) reason.remove_prefix(pos + 2);
+        coreutils::error_msg(prog, "{}: failed to open for writing: {}", path.string(), reason);
         return false;
     }
 

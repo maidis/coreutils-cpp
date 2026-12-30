@@ -554,14 +554,14 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Compute field widths (matching GNU ptx half-width layout)
+    // Compute field widths (matching GNU ptx half-width layout: left=half_w, gap, right=width-half_w-gap)
     int effective_width = opts.width;
     if (has_refs && !opts.right_side_refs && opts.format == OutputFormat::Dumb) {
         effective_width = std::max(2, opts.width - max_ref_w - opts.gap_size);
     }
     const int half_w = std::max(1, effective_width / 2);
-    const int right_w = half_w;
-    const int left_w = std::max(1, half_w - opts.gap_size);
+    const int left_w = half_w;
+    const int right_w = std::max(1, effective_width - half_w - opts.gap_size);
 
     std::string out_buf;
     out_buf.reserve(coreutils::io::kBufferSize);
@@ -577,12 +577,38 @@ int main(int argc, char* argv[]) {
                 out_buf.append(static_cast<std::size_t>(ref_pad), ' ');
             }
 
-            // Right-align left context inside `left_w`
-            const int lpad = std::max(0, left_w - static_cast<int>(left_fit.kept.size()));
-            if (lpad > 0) out_buf.append(static_cast<std::size_t>(lpad), ' ');
-            out_buf.append(left_fit.kept);
+            // If right context wrapped (tail) and fits in unused left space, place tail on the left
+            std::string tail_part;
+            std::string right_kept = right_fit.kept;
+            if (!right_fit.overflow.empty() && !opts.traditional) {
+                const int avail_for_tail = left_w - static_cast<int>(left_fit.kept.size()) - opts.gap_size -
+                                           (left_fit.kept.empty() ? 0 : opts.gap_size);
+                if (avail_for_tail > 0) {
+                    const FitResult tf = fit_right(right_fit.overflow, avail_for_tail, opts.flag_truncation);
+                    tail_part = tf.kept;
+                    // When the entire overflow moved cleanly into `tail_part`, nothing was truncated
+                    if (!tf.truncated && !opts.flag_truncation.empty() &&
+                        right_kept.ends_with(opts.flag_truncation)) {
+                        right_kept.resize(right_kept.size() - opts.flag_truncation.size());
+                    }
+                }
+            }
+
+            if (!tail_part.empty()) {
+                out_buf.append(static_cast<std::size_t>(opts.gap_size), ' ');
+                out_buf.append(tail_part);
+                const int mid_pad = std::max(0, left_w - opts.gap_size - static_cast<int>(tail_part.size()) -
+                                                    static_cast<int>(left_fit.kept.size()));
+                if (mid_pad > 0) out_buf.append(static_cast<std::size_t>(mid_pad), ' ');
+                out_buf.append(left_fit.kept);
+            } else {
+                // Right-align left context inside `left_w`
+                const int lpad = std::max(0, left_w - static_cast<int>(left_fit.kept.size()));
+                if (lpad > 0) out_buf.append(static_cast<std::size_t>(lpad), ' ');
+                out_buf.append(left_fit.kept);
+            }
             out_buf.append(static_cast<std::size_t>(opts.gap_size), ' ');
-            out_buf.append(right_fit.kept);
+            out_buf.append(right_kept);
 
             if (has_refs && opts.right_side_refs) {
                 const int rpad = std::max(0, right_w - static_cast<int>(right_fit.kept.size())) + opts.gap_size;

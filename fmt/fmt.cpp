@@ -47,15 +47,13 @@ constexpr std::string_view kProgramFallback = "fmt";
 using Cost = std::int64_t;
 constexpr Cost kInfCost = std::numeric_limits<Cost>::max() / 4;
 
-// Knuth-Plass / GNU fmt cost constants (scaled by 10 for integer half-column precision)
-constexpr Cost kShortCost = 3;
-constexpr Cost kRaggedCost = 2;
-constexpr Cost kSentenceBonus = 50;
+// Knuth-Plass / GNU fmt cost constants (10 units per column; 1 column deviation = 100 cost)
+constexpr Cost kSentenceBonus = 500;
 constexpr Cost kNobrkCost = 600;
-constexpr Cost kPunctBonus = 40;
-constexpr Cost kParenBonus = 40;
-constexpr Cost kOrphanCost = 200;
-constexpr Cost kWidowCost = 200;
+constexpr Cost kPunctBonus = 400;
+constexpr Cost kParenBonus = 400;
+constexpr Cost kOrphanCost = 2000;
+constexpr Cost kWidowCost = 3000;
 
 struct Options {
     bool crown_margin = false;
@@ -68,8 +66,8 @@ struct Options {
 
     [[nodiscard]] int effective_goal() const noexcept {
         if (goal_width) return *goal_width;
-        // GNU fmt default: 93% of max_width
-        return std::max(1, (max_width * 93) / 100);
+        // GNU fmt default formula: max_width * (2 * (100 - LEEWAY) + 1) / 200 with LEEWAY = 7
+        return std::max(1, (max_width * (2 * (100 - 7) + 1)) / 200);
     }
 };
 
@@ -196,20 +194,20 @@ void tokenize_line(std::string_view body, const Options& opts, std::vector<Word>
     }
     if (words[i].paren) {
         c -= kParenBonus;
-    } else if (words[i].final && i + 1 == words.size()) {
-        // Slight penalty for leaving a lone final word on the last line
+    } else if (i > 0 && i + 1 == words.size()) {
+        // Penalize stranding a single lone word on the final line (widow)
         c += kWidowCost;
     }
     return c;
 }
 
-/// Compute line length penalty + adjacent raggedness cost (Knuth-Plass quadratic metric).
+/// Compute line length penalty + adjacent raggedness cost (Knuth-Plass / GNU fmt quadratic metric).
 [[nodiscard]] Cost line_cost(int len, int goal, int next_len, bool next_is_last) noexcept {
     const Cost diff = static_cast<Cost>(goal - len) * 10;
-    Cost cost = (diff * diff) * kShortCost / 100;
+    Cost cost = diff * diff;
     if (!next_is_last && next_len > 0) {
         const Cost rag = static_cast<Cost>(len - next_len) * 10;
-        cost += (rag * rag) * kRaggedCost / 200;
+        cost += (rag * rag) / 2;
     }
     return cost;
 }
@@ -243,7 +241,8 @@ void format_paragraph(const std::vector<Word>& words,
         for (std::size_t j = i + 1; j <= n; ++j) {
             if (j > i + 1) {
                 len += words[j - 2].space + words[j - 1].length;
-                if (len > max_w) break;
+                // GNU fmt requires multi-word lines to stay strictly under max_width
+                if (len >= max_w) break;
             }
 
             Cost total = best_cost[j];

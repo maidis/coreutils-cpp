@@ -168,7 +168,9 @@ public:
         const bool follow = cfg_.dereference_all || cfg_.dereference_args;
         auto st = coreutils::platform::stat_file(p, follow);
         if (!st) {
-            coreutils::error_msg(prog_, "cannot access '{}': {}", raw_path, st.error());
+            std::string_view reason = st.error();
+            if (const auto pos = reason.find(": "); pos != std::string_view::npos) reason.remove_prefix(pos + 2);
+            coreutils::error_msg(prog_, "cannot access '{}': {}", raw_path, reason);
             had_error_ = true;
             return 0;
         }
@@ -252,7 +254,9 @@ private:
 
                 auto child_st = coreutils::platform::stat_file(child_path, cfg_.dereference_all);
                 if (!child_st) {
-                    coreutils::error_msg(prog_, "cannot access '{}': {}", child_display, child_st.error());
+                    std::string_view reason = child_st.error();
+                    if (const auto pos = reason.find(": "); pos != std::string_view::npos) reason.remove_prefix(pos + 2);
+                    coreutils::error_msg(prog_, "cannot access '{}': {}", child_display, reason);
                     had_error_ = true;
                     continue;
                 }
