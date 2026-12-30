@@ -296,15 +296,15 @@ Sha256::Sha256(bool is_224) noexcept : is_224_(is_224) {
 
 #if defined(COREUTILS_HAS_X86_SHANI_TARGET)
 namespace {
-__attribute__((target("sha,ssse3")))
+__attribute__((target("sha,sse4.1")))
 void sha256_transform_x86_shani(std::uint32_t state[8], const std::uint8_t block[64]) noexcept {
     const __m128i shuf_mask = _mm_set_epi64x(0x0c0d0e0f08090a0bULL, 0x0405060700010203ULL);
     __m128i tmp = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&state[0]));
     __m128i state1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&state[4]));
-    tmp = _mm_shuffle_epi32(tmp, 0xB1);        // CDAB
-    state1 = _mm_shuffle_epi32(state1, 0x1B);  // EFGH -> HGFE
-    __m128i state0 = _mm_alignr_epi8(tmp, state1, 8); // ABEF
-    state1 = _mm_blend_epi16(state1, tmp, 0xF0);      // CDGH
+    tmp = _mm_shuffle_epi32(tmp, 0xB1);        // [C, D, A, B]
+    state1 = _mm_shuffle_epi32(state1, 0x1B);  // [E, F, G, H]
+    __m128i state0 = _mm_alignr_epi8(tmp, state1, 8); // [A, B, E, F]
+    state1 = _mm_blend_epi16(state1, tmp, 0xF0);      // [C, D, G, H]
 
     const __m128i abef_save = state0;
     const __m128i cdgh_save = state1;
@@ -314,54 +314,60 @@ void sha256_transform_x86_shani(std::uint32_t state[8], const std::uint8_t block
     __m128i msg2 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 32)), shuf_mask);
     __m128i msg3 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 48)), shuf_mask);
 
-    auto do4 = [&](__m128i msg, int k_idx) {
-        __m128i m = _mm_add_epi32(msg, _mm_loadu_si128(reinterpret_cast<const __m128i*>(&kSha256K[k_idx])));
-        state1 = _mm_sha256rnds2_epu32(state1, state0, m);
-        m = _mm_shuffle_epi32(m, 0x0E);
-        state0 = _mm_sha256rnds2_epu32(state0, state1, m);
-    };
-    auto sched = [](__m128i a, __m128i b, __m128i c, __m128i d) {
-        __m128i t = _mm_sha256msg1_epu32(a, b);
-        t = _mm_add_epi32(t, _mm_alignr_epi8(d, c, 4));
-        return _mm_sha256msg2_epu32(t, d);
-    };
+#define COREUTILS_SHANI_DO4(msg, k_idx)                                                                 \
+    do {                                                                                                \
+        __m128i m_ = _mm_add_epi32((msg), _mm_loadu_si128(reinterpret_cast<const __m128i*>(&kSha256K[(k_idx)]))); \
+        state1 = _mm_sha256rnds2_epu32(state1, state0, m_);                                             \
+        m_ = _mm_shuffle_epi32(m_, 0x0E);                                                               \
+        state0 = _mm_sha256rnds2_epu32(state0, state1, m_);                                             \
+    } while (0)
 
-    do4(msg0, 0);  msg0 = sched(msg0, msg1, msg2, msg3);
-    do4(msg1, 4);  msg1 = sched(msg1, msg2, msg3, msg0);
-    do4(msg2, 8);  msg2 = sched(msg2, msg3, msg0, msg1);
-    do4(msg3, 12); msg3 = sched(msg3, msg0, msg1, msg2);
+#define COREUTILS_SHANI_SCHED(a, b, c, d)                                                               \
+    do {                                                                                                \
+        __m128i t_ = _mm_sha256msg1_epu32((a), (b));                                                    \
+        t_ = _mm_add_epi32(t_, _mm_alignr_epi8((d), (c), 4));                                           \
+        (a) = _mm_sha256msg2_epu32(t_, (d));                                                            \
+    } while (0)
 
-    do4(msg0, 16); msg0 = sched(msg0, msg1, msg2, msg3);
-    do4(msg1, 20); msg1 = sched(msg1, msg2, msg3, msg0);
-    do4(msg2, 24); msg2 = sched(msg2, msg3, msg0, msg1);
-    do4(msg3, 28); msg3 = sched(msg3, msg0, msg1, msg2);
+    COREUTILS_SHANI_DO4(msg0, 0);  COREUTILS_SHANI_SCHED(msg0, msg1, msg2, msg3);
+    COREUTILS_SHANI_DO4(msg1, 4);  COREUTILS_SHANI_SCHED(msg1, msg2, msg3, msg0);
+    COREUTILS_SHANI_DO4(msg2, 8);  COREUTILS_SHANI_SCHED(msg2, msg3, msg0, msg1);
+    COREUTILS_SHANI_DO4(msg3, 12); COREUTILS_SHANI_SCHED(msg3, msg0, msg1, msg2);
 
-    do4(msg0, 32); msg0 = sched(msg0, msg1, msg2, msg3);
-    do4(msg1, 36); msg1 = sched(msg1, msg2, msg3, msg0);
-    do4(msg2, 40); msg2 = sched(msg2, msg3, msg0, msg1);
-    do4(msg3, 44); msg3 = sched(msg3, msg0, msg1, msg2);
+    COREUTILS_SHANI_DO4(msg0, 16); COREUTILS_SHANI_SCHED(msg0, msg1, msg2, msg3);
+    COREUTILS_SHANI_DO4(msg1, 20); COREUTILS_SHANI_SCHED(msg1, msg2, msg3, msg0);
+    COREUTILS_SHANI_DO4(msg2, 24); COREUTILS_SHANI_SCHED(msg2, msg3, msg0, msg1);
+    COREUTILS_SHANI_DO4(msg3, 28); COREUTILS_SHANI_SCHED(msg3, msg0, msg1, msg2);
 
-    do4(msg0, 48);
-    do4(msg1, 52);
-    do4(msg2, 56);
-    do4(msg3, 60);
+    COREUTILS_SHANI_DO4(msg0, 32); COREUTILS_SHANI_SCHED(msg0, msg1, msg2, msg3);
+    COREUTILS_SHANI_DO4(msg1, 36); COREUTILS_SHANI_SCHED(msg1, msg2, msg3, msg0);
+    COREUTILS_SHANI_DO4(msg2, 40); COREUTILS_SHANI_SCHED(msg2, msg3, msg0, msg1);
+    COREUTILS_SHANI_DO4(msg3, 44); COREUTILS_SHANI_SCHED(msg3, msg0, msg1, msg2);
+
+    COREUTILS_SHANI_DO4(msg0, 48);
+    COREUTILS_SHANI_DO4(msg1, 52);
+    COREUTILS_SHANI_DO4(msg2, 56);
+    COREUTILS_SHANI_DO4(msg3, 60);
+
+#undef COREUTILS_SHANI_DO4
+#undef COREUTILS_SHANI_SCHED
 
     state0 = _mm_add_epi32(state0, abef_save);
     state1 = _mm_add_epi32(state1, cdgh_save);
 
-    tmp = _mm_shuffle_epi32(state0, 0x1B);   // FEBA
-    state1 = _mm_shuffle_epi32(state1, 0xB1); // DCHG
-    state0 = _mm_blend_epi16(tmp, state1, 0xF0); // DCBA
-    state1 = _mm_alignr_epi8(state1, tmp, 8);    // HGFE
+    tmp = _mm_shuffle_epi32(state0, 0x1B);       // [F, E, B, A]
+    state1 = _mm_shuffle_epi32(state1, 0xB1);    // [D, C, H, G]
+    state0 = _mm_blend_epi16(tmp, state1, 0xF0); // [D, C, B, A]
+    state1 = _mm_alignr_epi8(state1, tmp, 8);    // [H, G, F, E]
 
-    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[0]), _mm_shuffle_epi32(state0, 0x1B));
-    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[4]), _mm_shuffle_epi32(state1, 0x1B));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[0]), state0);
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[4]), state1);
 }
 
 bool cpu_has_shani() noexcept {
     static const bool supported = []() noexcept {
         __builtin_cpu_init();
-        return __builtin_cpu_supports("sha") && __builtin_cpu_supports("ssse3");
+        return __builtin_cpu_supports("sha") && __builtin_cpu_supports("sse4.1");
     }();
     return supported;
 }
