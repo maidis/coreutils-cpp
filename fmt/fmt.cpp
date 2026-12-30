@@ -245,10 +245,10 @@ void format_paragraph(const std::vector<Word>& words,
                 if (len >= max_w) break;
             }
 
-            Cost total = best_cost[j];
+            Cost total = best_cost[j] + b_cost;
             if (j < n) {
                 const bool next_is_last = (best_next[j] == n);
-                total += b_cost + line_cost(len, goal, best_len[j], next_is_last);
+                total += line_cost(len, goal, best_len[j], next_is_last);
             }
 
             if (total < best_cost[i]) {
