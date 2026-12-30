@@ -6,6 +6,7 @@
 #include "coreutils/version.hpp"
 
 #include <array>
+#include <filesystem>
 #include <optional>
 #include <print>
 #include <string>
@@ -13,6 +14,35 @@
 #include <vector>
 
 namespace {
+
+std::optional<std::filesystem::path> find_libstdbuf(const char* argv0) {
+#if defined(_WIN32)
+    (void)argv0;
+    return std::nullopt;
+#else
+#  if defined(__APPLE__)
+    constexpr std::string_view kLibName = "libstdbuf.dylib";
+#  else
+    constexpr std::string_view kLibName = "libstdbuf.so";
+#  endif
+    std::error_code ec;
+    std::vector<std::filesystem::path> candidates;
+    if (argv0 && *argv0) {
+        std::filesystem::path exe_dir = std::filesystem::weakly_canonical(argv0, ec).parent_path();
+        if (!exe_dir.empty()) {
+            candidates.push_back(exe_dir / kLibName);
+            candidates.push_back(exe_dir / ".." / "lib" / "coreutils-cpp" / kLibName);
+            candidates.push_back(exe_dir / ".." / "lib" / kLibName);
+        }
+    }
+    for (const auto& c : candidates) {
+        if (std::filesystem::is_regular_file(c, ec) && !ec) {
+            return std::filesystem::weakly_canonical(c, ec);
+        }
+    }
+    return std::nullopt;
+#endif
+}
 
 std::expected<std::string, std::string> parse_buf_mode(std::string_view mode, bool allow_line) {
     if (mode == "0") return "0";
@@ -91,6 +121,22 @@ int main(int argc, char* argv[]) {
     if (in_mode)  (void)coreutils::platform::set_env_var("_STDBUF_I", *in_mode);
     if (out_mode) (void)coreutils::platform::set_env_var("_STDBUF_O", *out_mode);
     if (err_mode) (void)coreutils::platform::set_env_var("_STDBUF_E", *err_mode);
+
+#if !defined(_WIN32)
+    if (auto lib = find_libstdbuf(argc > 0 ? argv[0] : nullptr)) {
+#  if defined(__APPLE__)
+        constexpr std::string_view kPreloadVar = "DYLD_INSERT_LIBRARIES";
+#  else
+        constexpr std::string_view kPreloadVar = "LD_PRELOAD";
+#  endif
+        std::string val = lib->string();
+        if (auto prev = coreutils::platform::get_env_var(kPreloadVar); prev && !prev->empty()) {
+            val += ":";
+            val += *prev;
+        }
+        (void)coreutils::platform::set_env_var(kPreloadVar, val);
+    }
+#endif
 
     auto rc = coreutils::platform::exec_command(parsed->operands);
     if (!rc) {

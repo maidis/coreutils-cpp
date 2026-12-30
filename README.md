@@ -4,7 +4,7 @@
 
 **coreutils-cpp** is a complete, cross-platform reimplementation of all **107 GNU Core Utilities 9.x** in **Modern C++26** targeting **Linux**, **macOS**, and **Windows** — written with drop-in GNU/POSIX compatibility, high performance, zero mandatory third-party dependencies (optional header-only `Boost.Multiprecision`), and educational clarity.
 
-> Read the companion educational reference: **[Modern C++26 & Systems Programming Guide](docs/CPP26_GUIDE.md)**
+> Read the companion docs: **[Modern C++26 & Systems Programming Guide](docs/CPP26_GUIDE.md)** · **[Performance Benchmarks](docs/BENCHMARKS.md)**
 
 ---
 
@@ -21,8 +21,9 @@
   * `human.hpp` — GNU human-readable binary/SI size formatting (`ls`, `df`, `du`, `numfmt`).
   * `bigint.hpp` — Arbitrary-precision integer (`Boost.Multiprecision` when installed, with a self-contained pure C++26 fallback) powering `factor`, `expr`, and `test`.
 * **Standalone OR Single Multicall Binary:** Build all 107 standalone executables, a single BusyBox/uutils-style `coreutils` multicall binary (`-DCOREUTILS_MULTICALL=ON`), or both.
-* **Performance:** OS zero-copy `cp`, multi-threaded `sort --parallel=N` with `LC_COLLATE` support, 64 KiB streaming buffers, and an automated benchmark suite (`benchmarks/bench.py`).
-* **Defense-in-Depth Testing & Quality:** 6-layer sandboxed CTest suite, automated GNU Coreutils differential reports on Linux/macOS/Windows (`reports/gnu-diff-*.md`), ASan + UBSan CI job, and Clang LibFuzzer targets (`tests/fuzz/`).
+* **Performance:** Contiguous Line Arena + parallel ping-pong merge `sort --parallel=N` (**10.8x** faster than reference), hardware-accelerated SHA-256 (ARMv8 Crypto / x86-64 SHA-NI with pure C++26 fallback, **1.10x** vs system `sha256sum`), OS zero-copy `cp` (**3.15x**) & Linux `sendfile()` `cat`, `std::memchr` `wc -l` (**2.74x**), and `tr` (**70.4x**). See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+* **Defense-in-Depth Testing & Quality:** 6-layer sandboxed CTest suite, automated GNU Coreutils differential reports on Linux/macOS/Windows (`reports/gnu-diff-*.md`), ASan + UBSan, ThreadSanitizer (TSan), code coverage (`gcovr`), Clang LibFuzzer targets + seed corpus (`tests/fuzz/`), `.clang-format` & `.clang-tidy`.
+* **Packaging & Distribution:** CMake `install` + multicall symlinks (`-DCOREUTILS_INSTALL_SYMLINKS=ON`), real POSIX `libstdbuf.{so,dylib}`, CPack (`DEB`/`RPM`/`TGZ`/`ZIP`), Nix (`flake.nix`), Homebrew (`packaging/homebrew/`), Arch AUR (`packaging/arch/`), Windows Scoop (`packaging/scoop/`), and SLSA Build Provenance attestations on GitHub Releases.
 
 ---
 
@@ -70,7 +71,22 @@ python3 benchmarks/bench.py --bin-dir build/bin
 
 # Generate man(1) pages + bash/zsh/fish shell completions
 python3 scripts/gen_manpages.py --bin-dir build/bin --out-dir build/share
+
+# Install multicall binary + 108 symlinks + libstdbuf
+cmake -S . -B build-mc -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_BUILD_STANDALONE=OFF \
+  -DCOREUTILS_MULTICALL=ON -DCOREUTILS_INSTALL_SYMLINKS=ON
+cmake --build build-mc --parallel 4
+cmake --install build-mc --prefix /usr/local
+
+# Build DEB / RPM / TGZ / ZIP packages with CPack
+cpack --config build/CPackConfig.cmake -G TGZ
 ```
+
+### Package Managers
+* **Nix Flake:** `nix run github:maidis/coreutils-cpp -- --list`
+* **Homebrew:** `brew install --build-from-source packaging/homebrew/coreutils-cpp.rb`
+* **Arch Linux (AUR):** `packaging/arch/PKGBUILD`
+* **Windows (Scoop):** `scoop install packaging/scoop/coreutils-cpp.json`
 
 ---
 

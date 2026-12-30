@@ -95,7 +95,7 @@ int main(int argc, char* argv[]) {
     HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
     DWORD mode = 0;
     if (!GetConsoleMode(h, &mode)) {
-        coreutils::error_msg(prog, "standard input: Inappropriate ioctl for device");
+        coreutils::error_msg(prog, "'standard input': Inappropriate ioctl for device");
         return coreutils::exit_code::kFailure;
     }
     if (settings.empty()) {
@@ -160,7 +160,7 @@ int main(int argc, char* argv[]) {
 
     struct termios tio{};
     if (::tcgetattr(fd, &tio) != 0) {
-        coreutils::error_msg(prog, "{}: {}", device_path.empty() ? "standard input" : device_path,
+        coreutils::error_msg(prog, "'{}': {}", device_path.empty() ? "standard input" : device_path,
                              coreutils::io::errno_message(errno));
         cleanup();
         return coreutils::exit_code::kFailure;
@@ -219,7 +219,7 @@ int main(int argc, char* argv[]) {
         }
     }
     if (modified && ::tcsetattr(fd, TCSADRAIN, &tio) != 0) {
-        coreutils::error_msg(prog, "{}: {}", device_path.empty() ? "standard input" : device_path,
+        coreutils::error_msg(prog, "'{}': {}", device_path.empty() ? "standard input" : device_path,
                              coreutils::io::errno_message(errno));
         cleanup();
         return coreutils::exit_code::kFailure;

@@ -409,6 +409,47 @@ parse_date_string(std::string_view s, std::optional<Timestamp> now_opt) {
     if (lower == "yesterday") return Timestamp{now.seconds - 86400, now.nanoseconds};
     if (lower == "tomorrow") return Timestamp{now.seconds + 86400, now.nanoseconds};
 
+    // Weekday names: "monday", "next friday", "last tuesday", "this sunday"
+    {
+        auto parse_weekday = [](std::string_view w) noexcept -> int {
+            if (w == "sun" || w == "sunday") return 0;
+            if (w == "mon" || w == "monday") return 1;
+            if (w == "tue" || w == "tues" || w == "tuesday") return 2;
+            if (w == "wed" || w == "wednesday") return 3;
+            if (w == "thu" || w == "thur" || w == "thurs" || w == "thursday") return 4;
+            if (w == "fri" || w == "friday") return 5;
+            if (w == "sat" || w == "saturday") return 6;
+            return -1;
+        };
+        std::istringstream wiss(lower);
+        std::string w1, w2, w3;
+        if (wiss >> w1 && !(wiss >> w2)) {
+            const int target_wd = parse_weekday(w1);
+            if (target_wd >= 0) {
+                std::tm lt = localtime_portable(static_cast<std::time_t>(now.seconds));
+                int diff = (target_wd - lt.tm_wday + 7) % 7;
+                lt.tm_mday += diff;
+                lt.tm_hour = 0; lt.tm_min = 0; lt.tm_sec = 0; lt.tm_isdst = -1;
+                return Timestamp{static_cast<std::int64_t>(std::mktime(&lt)), 0};
+            }
+        } else {
+            wiss.clear();
+            wiss.str(lower);
+            if ((wiss >> w1 >> w2) && !(wiss >> w3)) {
+                const int target_wd = parse_weekday(w2);
+                if (target_wd >= 0 && (w1 == "next" || w1 == "last" || w1 == "this")) {
+                    std::tm lt = localtime_portable(static_cast<std::time_t>(now.seconds));
+                    int diff = (target_wd - lt.tm_wday + 7) % 7;
+                    if (w1 == "next" && diff == 0) diff = 7;
+                    else if (w1 == "last") diff = (diff == 0) ? -7 : (diff - 7);
+                    lt.tm_mday += diff;
+                    lt.tm_hour = 0; lt.tm_min = 0; lt.tm_sec = 0; lt.tm_isdst = -1;
+                    return Timestamp{static_cast<std::int64_t>(std::mktime(&lt)), 0};
+                }
+            }
+        }
+    }
+
     // Relative offset: e.g. "+2 days", "-3 hours", "5 minutes ago", "1 week"
     {
         std::istringstream iss(lower);

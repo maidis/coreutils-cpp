@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   package:
@@ -90,6 +92,10 @@ jobs:
             BIN_DIR="build/bin/Release"
           fi
           cp "${BIN_DIR}"/* "dist/${PKG_DIR}/bin/"
+          if [ -d "build/lib/coreutils-cpp" ]; then
+            mkdir -p "dist/${PKG_DIR}/lib/coreutils-cpp"
+            cp -r build/lib/coreutils-cpp/* "dist/${PKG_DIR}/lib/coreutils-cpp/"
+          fi
           cp -r build/share/* "dist/${PKG_DIR}/share/"
           cp README.md LICENSE docs/CPP26_GUIDE.md "dist/${PKG_DIR}/"
           mkdir -p release-assets
@@ -118,6 +124,11 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+
+      - name: Attest Build Provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'release-assets/*'
 
       - name: Generate SHA256SUMS & Publish Release
         env:

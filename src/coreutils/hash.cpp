@@ -3,6 +3,14 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+
+#if defined(__ARM_FEATURE_SHA2)
+#  include <arm_neon.h>
+#endif
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#  include <immintrin.h>
+#  define COREUTILS_HAS_X86_SHANI_TARGET 1
+#endif
 #include <format>
 
 namespace coreutils::hash {
@@ -286,7 +294,132 @@ Sha256::Sha256(bool is_224) noexcept : is_224_(is_224) {
     }
 }
 
+#if defined(COREUTILS_HAS_X86_SHANI_TARGET)
+namespace {
+__attribute__((target("sha,ssse3")))
+void sha256_transform_x86_shani(std::uint32_t state[8], const std::uint8_t block[64]) noexcept {
+    const __m128i shuf_mask = _mm_set_epi64x(0x0c0d0e0f08090a0bULL, 0x0405060700010203ULL);
+    __m128i tmp = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&state[0]));
+    __m128i state1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&state[4]));
+    tmp = _mm_shuffle_epi32(tmp, 0xB1);        // CDAB
+    state1 = _mm_shuffle_epi32(state1, 0x1B);  // EFGH -> HGFE
+    __m128i state0 = _mm_alignr_epi8(tmp, state1, 8); // ABEF
+    state1 = _mm_blend_epi16(state1, tmp, 0xF0);      // CDGH
+
+    const __m128i abef_save = state0;
+    const __m128i cdgh_save = state1;
+
+    __m128i msg0 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 0)), shuf_mask);
+    __m128i msg1 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 16)), shuf_mask);
+    __m128i msg2 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 32)), shuf_mask);
+    __m128i msg3 = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 48)), shuf_mask);
+
+    auto do4 = [&](__m128i msg, int k_idx) {
+        __m128i m = _mm_add_epi32(msg, _mm_loadu_si128(reinterpret_cast<const __m128i*>(&kSha256K[k_idx])));
+        state1 = _mm_sha256rnds2_epu32(state1, state0, m);
+        m = _mm_shuffle_epi32(m, 0x0E);
+        state0 = _mm_sha256rnds2_epu32(state0, state1, m);
+    };
+    auto sched = [](__m128i a, __m128i b, __m128i c, __m128i d) {
+        __m128i t = _mm_sha256msg1_epu32(a, b);
+        t = _mm_add_epi32(t, _mm_alignr_epi8(d, c, 4));
+        return _mm_sha256msg2_epu32(t, d);
+    };
+
+    do4(msg0, 0);  msg0 = sched(msg0, msg1, msg2, msg3);
+    do4(msg1, 4);  msg1 = sched(msg1, msg2, msg3, msg0);
+    do4(msg2, 8);  msg2 = sched(msg2, msg3, msg0, msg1);
+    do4(msg3, 12); msg3 = sched(msg3, msg0, msg1, msg2);
+
+    do4(msg0, 16); msg0 = sched(msg0, msg1, msg2, msg3);
+    do4(msg1, 20); msg1 = sched(msg1, msg2, msg3, msg0);
+    do4(msg2, 24); msg2 = sched(msg2, msg3, msg0, msg1);
+    do4(msg3, 28); msg3 = sched(msg3, msg0, msg1, msg2);
+
+    do4(msg0, 32); msg0 = sched(msg0, msg1, msg2, msg3);
+    do4(msg1, 36); msg1 = sched(msg1, msg2, msg3, msg0);
+    do4(msg2, 40); msg2 = sched(msg2, msg3, msg0, msg1);
+    do4(msg3, 44); msg3 = sched(msg3, msg0, msg1, msg2);
+
+    do4(msg0, 48);
+    do4(msg1, 52);
+    do4(msg2, 56);
+    do4(msg3, 60);
+
+    state0 = _mm_add_epi32(state0, abef_save);
+    state1 = _mm_add_epi32(state1, cdgh_save);
+
+    tmp = _mm_shuffle_epi32(state0, 0x1B);   // FEBA
+    state1 = _mm_shuffle_epi32(state1, 0xB1); // DCHG
+    state0 = _mm_blend_epi16(tmp, state1, 0xF0); // DCBA
+    state1 = _mm_alignr_epi8(state1, tmp, 8);    // HGFE
+
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[0]), _mm_shuffle_epi32(state0, 0x1B));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[4]), _mm_shuffle_epi32(state1, 0x1B));
+}
+
+bool cpu_has_shani() noexcept {
+    static const bool supported = []() noexcept {
+        __builtin_cpu_init();
+        return __builtin_cpu_supports("sha") && __builtin_cpu_supports("ssse3");
+    }();
+    return supported;
+}
+} // namespace
+#endif
+
 void Sha256::transform(const std::uint8_t block[64]) noexcept {
+#if defined(__ARM_FEATURE_SHA2)
+    // Hardware-accelerated ARMv8 Crypto Extensions SHA-256 (Apple Silicon / ARM64)
+    uint32x4_t abcd = vld1q_u32(&state_[0]);
+    uint32x4_t efgh = vld1q_u32(&state_[4]);
+    const uint32x4_t abcd_save = abcd;
+    const uint32x4_t efgh_save = efgh;
+
+    uint32x4_t m0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(block + 0)));
+    uint32x4_t m1 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(block + 16)));
+    uint32x4_t m2 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(block + 32)));
+    uint32x4_t m3 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(block + 48)));
+
+    auto do4 = [&](uint32x4_t msg, int k_idx) noexcept {
+        const uint32x4_t wk = vaddq_u32(msg, vld1q_u32(&kSha256K[k_idx]));
+        const uint32x4_t tmp = abcd;
+        abcd = vsha256hq_u32(abcd, efgh, wk);
+        efgh = vsha256h2q_u32(efgh, tmp, wk);
+    };
+    auto sched = [](uint32x4_t a, uint32x4_t b, uint32x4_t c, uint32x4_t d) noexcept {
+        return vsha256su1q_u32(vsha256su0q_u32(a, b), c, d);
+    };
+
+    do4(m0, 0);  m0 = sched(m0, m1, m2, m3);
+    do4(m1, 4);  m1 = sched(m1, m2, m3, m0);
+    do4(m2, 8);  m2 = sched(m2, m3, m0, m1);
+    do4(m3, 12); m3 = sched(m3, m0, m1, m2);
+
+    do4(m0, 16); m0 = sched(m0, m1, m2, m3);
+    do4(m1, 20); m1 = sched(m1, m2, m3, m0);
+    do4(m2, 24); m2 = sched(m2, m3, m0, m1);
+    do4(m3, 28); m3 = sched(m3, m0, m1, m2);
+
+    do4(m0, 32); m0 = sched(m0, m1, m2, m3);
+    do4(m1, 36); m1 = sched(m1, m2, m3, m0);
+    do4(m2, 40); m2 = sched(m2, m3, m0, m1);
+    do4(m3, 44); m3 = sched(m3, m0, m1, m2);
+
+    do4(m0, 48);
+    do4(m1, 52);
+    do4(m2, 56);
+    do4(m3, 60);
+
+    vst1q_u32(&state_[0], vaddq_u32(abcd, abcd_save));
+    vst1q_u32(&state_[4], vaddq_u32(efgh, efgh_save));
+    return;
+#elif defined(COREUTILS_HAS_X86_SHANI_TARGET)
+    if (cpu_has_shani()) {
+        sha256_transform_x86_shani(state_, block);
+        return;
+    }
+#endif
     std::uint32_t w[64];
     for (int i = 0; i < 16; ++i) w[i] = load_be32(block + i * 4);
     for (int i = 16; i < 64; ++i) {

@@ -7,7 +7,7 @@
 namespace coreutils {
 
 inline constexpr std::string_view kPackageName = "coreutils-cpp";
-inline constexpr std::string_view kPackageVersion = "2.0.0";
+inline constexpr std::string_view kPackageVersion = "2.1.0";
 inline constexpr std::string_view kCppStandard = "C++26";
 
 /// Standard exit codes following GNU Coreutils conventions.

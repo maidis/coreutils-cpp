@@ -107,6 +107,10 @@ void test_parse() {
     CHECK(ts_tz && ts_tz->seconds == 1736944245LL);
     auto ts_epoch = parse_date_string("@1700000000");
     CHECK(ts_epoch && ts_epoch->seconds == 1700000000LL);
+    auto ts_rel = parse_date_string("next friday", Timestamp{1736944245LL, 0});
+    CHECK(ts_rel && ts_rel->seconds > 1736944245LL);
+    auto ts_last = parse_date_string("last monday", Timestamp{1736944245LL, 0});
+    CHECK(ts_last && ts_last->seconds < 1736944245LL);
 
     // Unescape
     bool stopped = false;
@@ -173,6 +177,17 @@ void test_hash() {
         Sha256 s256(false);
         s256.update(bytes_of("abc"));
         CHECK(s256.finalize_hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+        // FIPS 180-4 multi-block SHA-256 vector (exercises ARMv8/SHA-NI & scalar message schedule across blocks)
+        Sha256 s256_multi(false);
+        s256_multi.update(bytes_of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"));
+        CHECK(s256_multi.finalize_hex() == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+        // Large 1000-byte 'a' vector (16 consecutive 64-byte blocks)
+        Sha256 s256_1000(false);
+        const std::string thousand_a(1000, 'a');
+        s256_1000.update(bytes_of(thousand_a));
+        CHECK(s256_1000.finalize_hex() == "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
 
         Sha512 s384(true);
         s384.update(bytes_of("abc"));

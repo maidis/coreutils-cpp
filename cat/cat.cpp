@@ -28,6 +28,9 @@
 #if !defined(_WIN32)
 #include <sys/stat.h>
 #include <unistd.h>
+#  if defined(__linux__)
+#    include <sys/sendfile.h>
+#  endif
 #endif
 
 namespace {
@@ -96,6 +99,33 @@ bool is_same_regular_file_as_stdout(std::FILE*) noexcept {
 #endif
 
 bool copy_fast(std::FILE* fp, std::string_view prog, std::string_view path) {
+#if defined(__linux__)
+    // Linux kernel zero-copy sendfile() fast path for regular files
+    {
+        const int in_fd = ::fileno(fp);
+        const int out_fd = ::fileno(stdout);
+        struct stat in_st{};
+        if (in_fd >= 0 && out_fd >= 0 && ::fstat(in_fd, &in_st) == 0 && S_ISREG(in_st.st_mode)) {
+            if (std::fflush(stdout) == 0) {
+                bool fell_back = false;
+                while (true) {
+                    const ssize_t sent = ::sendfile(out_fd, in_fd, nullptr, 1024 * 1024);
+                    if (sent == 0) return true;
+                    if (sent < 0) {
+                        if (errno == EINTR) continue;
+                        if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP || errno == ESPIPE) {
+                            fell_back = true;
+                            break;
+                        }
+                        coreutils::error_msg(prog, "write error: {}", coreutils::io::errno_message(errno));
+                        return false;
+                    }
+                }
+                if (!fell_back) return true;
+            }
+        }
+    }
+#endif
     std::array<std::byte, coreutils::io::kBufferSize> buf{};
     while (true) {
         const std::size_t n = std::fread(buf.data(), 1, buf.size(), fp);

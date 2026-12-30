@@ -131,6 +131,60 @@ jobs:
         shell: bash
         run: ctest --test-dir build-san -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure -V
 
+  tsan-and-quality:
+    name: Linux TSan, Coverage & LibFuzzer Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GCC 15, Clang, gcovr & clang-tidy
+        shell: bash
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-15 clang clang-tidy gcovr
+
+      - name: ThreadSanitizer (TSan) on parallel sort & timeout
+        shell: bash
+        run: |
+          cmake -S . -B build-tsan -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_TSAN=ON -DCOREUTILS_BUILD_STANDALONE=OFF -DCOREUTILS_MULTICALL=ON
+          cmake --build build-tsan --target coreutils_unit_tests coreutils_multicall --parallel 4
+          ./build-tsan/coreutils_unit_tests
+          python3 -c 'import sys; sys.stdout.write("".join(f"{99999-i:05d}\n" for i in range(25000)))' | ./build-tsan/bin/coreutils sort --parallel=4 > /dev/null
+          ./build-tsan/bin/coreutils timeout 2 ./build-tsan/bin/coreutils true
+
+      - name: Code Coverage (coreutils_common unit tests)
+        shell: bash
+        run: |
+          cmake -S . -B build-cov -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=Debug \
+            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_COVERAGE=ON -DCOREUTILS_BUILD_STANDALONE=OFF
+          cmake --build build-cov --target coreutils_unit_tests --parallel 4
+          ./build-cov/coreutils_unit_tests
+          gcovr -r . build-cov --filter 'src/coreutils/' --gcov-executable gcov-15 --txt-summary | tee -a "$GITHUB_STEP_SUMMARY"
+
+  fuzz-smoke:
+    name: Linux LibFuzzer Smoke (Clang)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Build & Run LibFuzzer Targets Against Seed Corpus
+        shell: bash
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_BUILD_STANDALONE=OFF -DCOREUTILS_BUILD_TESTS=OFF -DCOREUTILS_BUILD_FUZZERS=ON
+          cmake --build build-fuzz --parallel 4
+          ./build-fuzz/fuzz_args tests/fuzz/corpus/args -max_total_time=3
+          ./build-fuzz/fuzz_parse tests/fuzz/corpus/parse -max_total_time=3
+          ./build-fuzz/fuzz_hash tests/fuzz/corpus/hash -max_total_time=3
+
   publish-diff-reports:
     name: Publish GNU Diff Reports to Repository
     needs: build-and-test

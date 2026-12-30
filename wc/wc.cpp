@@ -27,6 +27,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <expected>
 #include <format>
 #include <optional>
@@ -275,8 +276,14 @@ struct Utf8StreamScanner {
             if (n > 0) {
                 c.bytes += n;
                 if (opts.show_lines) {
-                    c.lines += static_cast<std::uint64_t>(
-                        std::count(buf.data(), buf.data() + n, static_cast<unsigned char>('\n')));
+                    const unsigned char* p = buf.data();
+                    const unsigned char* const end = p + n;
+                    while (p < end) {
+                        const void* hit = std::memchr(p, '\n', static_cast<std::size_t>(end - p));
+                        if (!hit) break;
+                        ++c.lines;
+                        p = static_cast<const unsigned char*>(hit) + 1;
+                    }
                 }
             }
             if (n < buf.size()) {

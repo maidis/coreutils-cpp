@@ -32,6 +32,7 @@
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <print>
@@ -949,10 +950,13 @@ merge_files(const SortOptions& opts, const std::vector<std::string>& input_paths
     return writer.flush();
 }
 
-// Multi-threaded parallel merge sort using std::jthread (or portable std::thread fallback)
-void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opts, const LineComparator& cmp) {
+// Multi-threaded parallel merge sort on trivially-copyable line views or strings.
+// Uses out-of-place merge into a single auxiliary buffer (much faster than std::inplace_merge
+// on std::string_view slices because no heap allocations or swaps occur).
+template <typename Item>
+void parallel_sort_items(std::vector<Item>& items, const SortOptions& opts, const LineComparator& cmp) {
     const bool need_stable = opts.stable || opts.unique;
-    auto less = [&](const std::string& a, const std::string& b) {
+    auto less = [&](const Item& a, const Item& b) {
         return cmp.compare_full(a, b) < 0;
     };
 
@@ -963,22 +967,22 @@ void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opt
     }
 
     constexpr std::size_t kMinParallelThreshold = 8192;
-    if (nthreads <= 1 || lines.size() < kMinParallelThreshold) {
-        if (need_stable) std::stable_sort(lines.begin(), lines.end(), less);
-        else std::sort(lines.begin(), lines.end(), less);
+    if (nthreads <= 1 || items.size() < kMinParallelThreshold) {
+        if (need_stable) std::stable_sort(items.begin(), items.end(), less);
+        else std::sort(items.begin(), items.end(), less);
         return;
     }
 
-    nthreads = std::min<std::size_t>(nthreads, lines.size() / 2048);
+    nthreads = std::min<std::size_t>(nthreads, items.size() / 2048);
     if (nthreads <= 1) {
-        if (need_stable) std::stable_sort(lines.begin(), lines.end(), less);
-        else std::sort(lines.begin(), lines.end(), less);
+        if (need_stable) std::stable_sort(items.begin(), items.end(), less);
+        else std::sort(items.begin(), items.end(), less);
         return;
     }
 
     std::vector<std::size_t> bounds(nthreads + 1);
     for (std::size_t i = 0; i <= nthreads; ++i) {
-        bounds[i] = (lines.size() * i) / nthreads;
+        bounds[i] = (items.size() * i) / nthreads;
     }
 
     {
@@ -989,16 +993,15 @@ void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opt
 #endif
         workers.reserve(nthreads - 1);
         for (std::size_t t = 1; t < nthreads; ++t) {
-            const auto first = lines.begin() + static_cast<std::ptrdiff_t>(bounds[t]);
-            const auto last  = lines.begin() + static_cast<std::ptrdiff_t>(bounds[t + 1]);
+            const auto first = items.begin() + static_cast<std::ptrdiff_t>(bounds[t]);
+            const auto last  = items.begin() + static_cast<std::ptrdiff_t>(bounds[t + 1]);
             workers.emplace_back([first, last, need_stable, &less]() {
                 if (need_stable) std::stable_sort(first, last, less);
                 else std::sort(first, last, less);
             });
         }
-        // Sort chunk 0 on the main thread
-        const auto first0 = lines.begin() + static_cast<std::ptrdiff_t>(bounds[0]);
-        const auto last0  = lines.begin() + static_cast<std::ptrdiff_t>(bounds[1]);
+        const auto first0 = items.begin() + static_cast<std::ptrdiff_t>(bounds[0]);
+        const auto last0  = items.begin() + static_cast<std::ptrdiff_t>(bounds[1]);
         if (need_stable) std::stable_sort(first0, last0, less);
         else std::sort(first0, last0, less);
 #if !defined(__cpp_lib_jthread)
@@ -1006,23 +1009,74 @@ void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opt
 #endif
     }
 
-    // Bottom-up balanced stable merge of sorted chunks
+    // Bottom-up parallel stable merge using a single ping-pong auxiliary buffer
+    std::vector<Item> aux(items.size());
+    std::vector<Item>* src = &items;
+    std::vector<Item>* dst = &aux;
     std::vector<std::size_t> cur = std::move(bounds);
+
     while (cur.size() > 2) {
         std::vector<std::size_t> next;
         next.push_back(cur[0]);
-        for (std::size_t i = 0; i + 2 < cur.size(); i += 2) {
-            const auto b = lines.begin() + static_cast<std::ptrdiff_t>(cur[i]);
-            const auto m = lines.begin() + static_cast<std::ptrdiff_t>(cur[i + 1]);
-            const auto e = lines.begin() + static_cast<std::ptrdiff_t>(cur[i + 2]);
-            std::inplace_merge(b, m, e, less);
-            next.push_back(cur[i + 2]);
+        const std::size_t pairs = (cur.size() - 1) / 2;
+
+        {
+#if defined(__cpp_lib_jthread)
+            std::vector<std::jthread> mergers;
+#else
+            std::vector<std::thread> mergers;
+#endif
+            if (pairs > 1) mergers.reserve(pairs - 1);
+            for (std::size_t p = 1; p < pairs; ++p) {
+                const std::size_t i = p * 2;
+                const std::size_t b_idx = cur[i], m_idx = cur[i + 1], e_idx = cur[i + 2];
+                mergers.emplace_back([src, dst, b_idx, m_idx, e_idx, &less]() {
+                    std::merge(
+                        std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(b_idx)),
+                        std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(m_idx)),
+                        std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(m_idx)),
+                        std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(e_idx)),
+                        dst->begin() + static_cast<std::ptrdiff_t>(b_idx),
+                        less);
+                });
+            }
+            // Merge pair 0 on main thread
+            {
+                const std::size_t b_idx = cur[0], m_idx = cur[1], e_idx = cur[2];
+                std::merge(
+                    std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(b_idx)),
+                    std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(m_idx)),
+                    std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(m_idx)),
+                    std::make_move_iterator(src->begin() + static_cast<std::ptrdiff_t>(e_idx)),
+                    dst->begin() + static_cast<std::ptrdiff_t>(b_idx),
+                    less);
+            }
+            // Carry over odd trailing chunk unchanged
+            if (cur.size() % 2 == 0) {
+                const std::size_t tail_b = cur[cur.size() - 2];
+                const std::size_t tail_e = cur[cur.size() - 1];
+                std::move(src->begin() + static_cast<std::ptrdiff_t>(tail_b),
+                          src->begin() + static_cast<std::ptrdiff_t>(tail_e),
+                          dst->begin() + static_cast<std::ptrdiff_t>(tail_b));
+            }
+#if !defined(__cpp_lib_jthread)
+            for (auto& m : mergers) m.join();
+#endif
         }
-        if (cur.size() % 2 == 0) {
-            next.push_back(cur.back());
-        }
+
+        for (std::size_t p = 0; p < pairs; ++p) next.push_back(cur[p * 2 + 2]);
+        if (cur.size() % 2 == 0) next.push_back(cur.back());
         cur = std::move(next);
+        std::swap(src, dst);
     }
+
+    if (src != &items) {
+        items.swap(aux);
+    }
+}
+
+void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opts, const LineComparator& cmp) {
+    parallel_sort_items(lines, opts, cmp);
 }
 
 // Write a sorted chunk to a temporary file for external merge
@@ -1293,6 +1347,82 @@ int main(int argc, char* argv[]) {
             }
             return coreutils::exit_code::kSuccess;
         }
+    }
+
+    // Fast contiguous Line Arena path when -S spillover is not requested:
+    // Reads all inputs into one contiguous byte buffer and sorts zero-copy std::string_view slices!
+    if (!opts.buffer_size) {
+        std::vector<char> arena;
+        std::array<char, coreutils::io::kBufferSize> io_buf{};
+        for (const auto& path : files) {
+            auto fp = coreutils::io::open_input(path, true);
+            if (!fp) {
+                coreutils::error_msg(prog, "{}", fp.error());
+                return coreutils::exit_code::kMisuse;
+            }
+            const std::size_t start_size = arena.size();
+            while (true) {
+                const std::size_t n = std::fread(io_buf.data(), 1, io_buf.size(), fp->get());
+                if (n > 0) {
+                    arena.insert(arena.end(), io_buf.data(), io_buf.data() + n);
+                }
+                if (n < io_buf.size()) {
+                    if (std::ferror(fp->get())) {
+                        coreutils::error_msg(prog, "{}: {}", path, coreutils::io::errno_message(errno));
+                        return coreutils::exit_code::kMisuse;
+                    }
+                    break;
+                }
+            }
+            if (arena.size() > start_size && arena.back() != opts.delim) {
+                arena.push_back(opts.delim);
+            }
+        }
+
+        // Index line slices in a single memchr pass
+        std::vector<std::string_view> views;
+        views.reserve(arena.size() / 32 + 16);
+        const char* p = arena.data();
+        const char* const end = p + arena.size();
+        while (p < end) {
+            const void* hit = std::memchr(p, static_cast<unsigned char>(opts.delim), static_cast<std::size_t>(end - p));
+            const char* line_end = hit ? static_cast<const char*>(hit) : end;
+            views.emplace_back(p, static_cast<std::size_t>(line_end - p));
+            p = hit ? (line_end + 1) : end;
+        }
+
+        coreutils::io::UniqueFile out_owner(stdout, coreutils::io::FileCloser{false});
+        if (opts.output_file && *opts.output_file != "-") {
+            auto opened = coreutils::io::open_output(*opts.output_file, true, false);
+            if (!opened) {
+                coreutils::error_msg(prog, "{}", opened.error());
+                return coreutils::exit_code::kMisuse;
+            }
+            out_owner = std::move(*opened);
+        }
+
+        LineComparator cmp(opts);
+        parallel_sort_items(views, opts, cmp);
+
+        BufferedWriter writer(out_owner.get());
+        std::string_view prev;
+        bool has_prev = false;
+        for (std::string_view line : views) {
+            if (opts.unique && has_prev && cmp.compare_keys(prev, line) == 0) {
+                continue;
+            }
+            if (auto r = writer.write_line(line, opts.delim); !r) {
+                coreutils::error_msg(prog, "write error: {}", r.error());
+                return coreutils::exit_code::kMisuse;
+            }
+            prev = line;
+            has_prev = true;
+        }
+        if (auto r = writer.flush(); !r) {
+            coreutils::error_msg(prog, "write error: {}", r.error());
+            return coreutils::exit_code::kMisuse;
+        }
+        return coreutils::exit_code::kSuccess;
     }
 
     // Read all input lines (spilling to temporary files if -S threshold is exceeded)
