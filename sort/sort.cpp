@@ -465,39 +465,53 @@ struct ParsedNumeric {
     return a.negative ? -mag_cmp : mag_cmp;
 }
 
-[[nodiscard]] int compare_general_numeric(std::string_view a, std::string_view b) {
-    // Zero-allocation C++26 std::from_chars floating-point prefix parser
-    auto parse_g = [](std::string_view sv) noexcept -> std::pair<bool, double> {
-        while (!sv.empty() && is_blank(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
-        if (sv.empty()) return {false, 0.0};
+template <typename T>
+concept HasFloatFromChars = requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
+
+template <typename T = double>
+[[nodiscard]] std::pair<bool, T> parse_general_float_prefix(std::string_view sv) {
+    while (!sv.empty() && is_blank(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+    if (sv.empty()) return {false, T{0}};
+    if constexpr (HasFloatFromChars<T>) {
         // std::from_chars does not accept a leading '+'
         bool neg = false;
         if (sv.front() == '+') {
             sv.remove_prefix(1);
-            if (sv.empty() || sv.front() == '-' || sv.front() == '+') return {false, 0.0};
+            if (sv.empty() || sv.front() == '-' || sv.front() == '+') return {false, T{0}};
         } else if (sv.front() == '-') {
             neg = true;
             sv.remove_prefix(1);
-            if (sv.empty() || sv.front() == '-' || sv.front() == '+') return {false, 0.0};
+            if (sv.empty() || sv.front() == '-' || sv.front() == '+') return {false, T{0}};
         }
-        double val = 0.0;
+        T val = 0;
         std::from_chars_result res{};
         if (sv.size() >= 2 && sv[0] == '0' && (sv[1] == 'x' || sv[1] == 'X')) {
             const std::string_view hex = sv.substr(2);
             res = std::from_chars(hex.data(), hex.data() + hex.size(), val, std::chars_format::hex);
-            if (res.ptr == hex.data()) return {true, neg ? -0.0 : 0.0}; // "0" prefix before "x"
+            if (res.ptr == hex.data()) return {true, neg ? -T{0} : T{0}};
         } else {
             res = std::from_chars(sv.data(), sv.data() + sv.size(), val, std::chars_format::general);
-            if (res.ptr == sv.data()) return {false, 0.0};
+            if (res.ptr == sv.data()) return {false, T{0}};
         }
         if (res.ec == std::errc::result_out_of_range) {
-            val = (val == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
+            val = (val == 0) ? T{0} : std::numeric_limits<T>::infinity();
         }
         return {true, neg ? -val : val};
-    };
+    } else {
+        std::string tmp(sv);
+        char* endptr = nullptr;
+        errno = 0;
+        const T val = static_cast<T>(std::strtod(tmp.c_str(), &endptr));
+        if (endptr == tmp.c_str()) return {false, T{0}};
+        return {true, val};
+    }
+}
 
-    auto [ok_a, va] = parse_g(a);
-    auto [ok_b, vb] = parse_g(b);
+[[nodiscard]] int compare_general_numeric(std::string_view a, std::string_view b) {
+    auto [ok_a, va] = parse_general_float_prefix<double>(a);
+    auto [ok_b, vb] = parse_general_float_prefix<double>(b);
 
     // Invalid numbers sort before valid numbers; NaN sorts before everything valid
     if (!ok_a && !ok_b) return 0;

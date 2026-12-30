@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <format>
 #include <limits>
@@ -56,6 +58,51 @@ std::expected<std::uint64_t, std::string> parse_uint64(std::string_view s, int b
     return value;
 }
 
+namespace {
+
+template <typename T>
+concept HasFloatFromChars = requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
+
+template <typename T = double>
+std::expected<T, std::string> parse_float_impl(std::string_view orig, std::string_view s, bool neg) {
+    if constexpr (HasFloatFromChars<T>) {
+        T val = 0.0;
+        std::from_chars_result res{};
+        if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+            const std::string_view hex = s.substr(2);
+            res = std::from_chars(hex.data(), hex.data() + hex.size(), val, std::chars_format::hex);
+            if (res.ptr != hex.data() + hex.size() || res.ptr == hex.data()) {
+                return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
+            }
+        } else {
+            res = std::from_chars(s.data(), s.data() + s.size(), val, std::chars_format::general);
+            if (res.ptr != s.data() + s.size() || res.ptr == s.data()) {
+                return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
+            }
+        }
+        if (res.ec == std::errc::result_out_of_range) {
+            val = (val == 0.0) ? 0.0 : std::numeric_limits<T>::infinity();
+        } else if (res.ec != std::errc{}) {
+            return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
+        }
+        return neg ? -val : val;
+    } else {
+        // Fallback for older Apple libc++ (e.g. Xcode 16.x) lacking floating-point std::from_chars
+        std::string copy(s);
+        char* endptr = nullptr;
+        errno = 0;
+        const T val = static_cast<T>(std::strtod(copy.c_str(), &endptr));
+        if (endptr != copy.c_str() + copy.size() || endptr == copy.c_str()) {
+            return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
+        }
+        return neg ? -val : val;
+    }
+}
+
+} // namespace
+
 std::expected<double, std::string> parse_double(std::string_view s) {
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
@@ -71,28 +118,7 @@ std::expected<double, std::string> parse_double(std::string_view s) {
     }
     if (s.empty()) return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
 
-    double val = 0.0;
-    std::from_chars_result res{};
-    if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        const std::string_view hex = s.substr(2);
-        res = std::from_chars(hex.data(), hex.data() + hex.size(), val, std::chars_format::hex);
-        if (res.ptr != hex.data() + hex.size() || res.ptr == hex.data()) {
-            return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
-        }
-    } else {
-        res = std::from_chars(s.data(), s.data() + s.size(), val, std::chars_format::general);
-        if (res.ptr != s.data() + s.size() || res.ptr == s.data()) {
-            return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
-        }
-    }
-
-    if (res.ec == std::errc::result_out_of_range) {
-        // Distinguish overflow (returns +/-inf) from underflow (returns +/-0.0)
-        val = (val == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
-    } else if (res.ec != std::errc{}) {
-        return std::unexpected(std::format("invalid floating point argument: '{}'", orig));
-    }
-    return neg ? -val : val;
+    return parse_float_impl<double>(orig, s, neg);
 }
 
 std::expected<std::uint64_t, std::string> parse_size(std::string_view s) {
