@@ -1,6 +1,6 @@
 # GNU Coreutils Differential Report — macos
 
-- **Generated:** 2026-12-30 22:53:27 UTC
+- **Generated:** 2026-12-30 23:26:41 UTC
 - **Platform:** `Darwin 24.6.0 (arm64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.12`
 - **Sandbox:** macOS Seatbelt kernel sandbox + POSIX rlimits
@@ -10,9 +10,9 @@
 | Metric | Count |
 | :--- | ---: |
 | Total test cases (across 107 utilities) | 281 |
-| Exact match (exit code + stdout + stderr + fs) | 268 |
-| Functional match (stderr wording differs only) | 1 |
-| Functional differences (exit code / stdout / stderr presence / fs) | 3 |
+| Exact match (exit code + stdout + stderr + fs) | 270 |
+| Functional match (stderr wording differs only) | 0 |
+| Functional differences (exit code / stdout / stderr presence / fs) | 2 |
 | Skipped (OS-specific or reference binary unavailable) | 9 |
 
 ## Per-Utility Parity Matrix (107 / 107)
@@ -101,7 +101,7 @@
 | `split` | **EXACT** | 2 | 0 | 0 | 0 |
 | `stat` | **EXACT** | 3 | 0 | 0 | 0 |
 | `stdbuf` | **EXACT** | 1 | 0 | 0 | 0 |
-| `stty` | **STDERR_DIFF** | 0 | 1 | 0 | 0 |
+| `stty` | **EXACT** | 1 | 0 | 0 | 0 |
 | `sum` | **EXACT** | 2 | 0 | 0 | 0 |
 | `sync` | **EXACT** | 1 | 0 | 0 | 0 |
 | `tac` | **EXACT** | 2 | 0 | 0 | 0 |
@@ -121,13 +121,13 @@
 | `unlink` | **EXACT** | 2 | 0 | 0 | 0 |
 | `uptime` | **SKIPPED** | 0 | 0 | 0 | 1 |
 | `users` | **EXACT** | 1 | 0 | 0 | 0 |
-| `vdir` | **DIFF** | 0 | 0 | 1 | 0 |
+| `vdir` | **EXACT** | 1 | 0 | 0 | 0 |
 | `wc` | **EXACT** | 4 | 0 | 0 | 0 |
 | `who` | **EXACT** | 1 | 0 | 0 | 0 |
 | `whoami` | **EXACT** | 1 | 0 | 0 | 0 |
 | `yes` | **EXACT** | 2 | 0 | 0 | 0 |
 
-## Functional Differences (3)
+## Functional Differences (2)
 
 ### `fmt` — `wrap-20`
 - **Args:** `['-w', '20']`
@@ -161,36 +161,6 @@
 
 ```
 
-### `vdir` — `basic`
-- **Args:** `['-1']`
-- **Mismatch:** exit_code (GNU=0, cpp=2), stdout, stderr_presence (GNU=empty, cpp=non-empty)
-- **Exit Code:** GNU=`0` vs coreutils-cpp=`2`
-- **Stdout Diff:**
-```diff
---- GNU stdout
-+++ coreutils-cpp stdout
-@@ -1,3 +0,0 @@
--alpha.txt
--beta.log
--sub
+## Stderr Wording Differences (0)
 
-```
-- **Stderr:**
-```text
-GNU stderr:
-
----
-coreutils-cpp stderr:
-<PROG>: invalid option -- '1'
-Try '<PROG> --help' for more information.
-
-```
-
-## Stderr Wording Differences (1)
-
-### `stty` — `not-a-tty`
-- **Args:** `[]` (Exit code matched: `1`)
-```text
-GNU: <PROG>: 'standard input': Inappropriate ioctl for device
-CPP: <PROG>: standard input: Inappropriate ioctl for device
-```
+No stderr wording differences detected!

@@ -1,6 +1,6 @@
 # GNU Coreutils Differential Report — windows
 
-- **Generated:** 2026-12-30 22:58:41 UTC
+- **Generated:** 2026-12-30 23:26:20 UTC
 - **Platform:** `Windows 2025Server (AMD64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.0`
 - **Sandbox:** Windows isolated process groups + workspaces
@@ -10,9 +10,9 @@
 | Metric | Count |
 | :--- | ---: |
 | Total test cases (across 107 utilities) | 281 |
-| Exact match (exit code + stdout + stderr + fs) | 225 |
+| Exact match (exit code + stdout + stderr + fs) | 226 |
 | Functional match (stderr wording differs only) | 5 |
-| Functional differences (exit code / stdout / stderr presence / fs) | 33 |
+| Functional differences (exit code / stdout / stderr presence / fs) | 32 |
 | Skipped (OS-specific or reference binary unavailable) | 18 |
 
 ## Per-Utility Parity Matrix (107 / 107)
@@ -121,13 +121,13 @@
 | `unlink` | **STDERR_DIFF** | 1 | 1 | 0 | 0 |
 | `uptime` | **SKIPPED** | 0 | 0 | 0 | 1 |
 | `users` | **SKIPPED** | 0 | 0 | 0 | 1 |
-| `vdir` | **DIFF** | 0 | 0 | 1 | 0 |
+| `vdir` | **EXACT** | 1 | 0 | 0 | 0 |
 | `wc` | **EXACT** | 4 | 0 | 0 | 0 |
 | `who` | **SKIPPED** | 0 | 0 | 0 | 1 |
 | `whoami` | **EXACT** | 1 | 0 | 0 | 0 |
 | `yes` | **EXACT** | 2 | 0 | 0 | 0 |
 
-## Functional Differences (33)
+## Functional Differences (32)
 
 ### `expr` — `regex-group`
 - **Args:** `['foobar', ':', 'foo\\(.*\\)']`
@@ -332,7 +332,7 @@ coreutils-cpp stderr:
 --- GNU stdout
 +++ coreutils-cpp stdout
 @@ -1 +1 @@
--/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_nhnk15oo/c0155_pwd/gnu/work
+-/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_q5erdv_h/c0155_pwd/gnu/work
 +<WORK>
 
 ```
@@ -346,7 +346,7 @@ coreutils-cpp stderr:
 --- GNU stdout
 +++ coreutils-cpp stdout
 @@ -1 +1 @@
--/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_nhnk15oo/c0156_pwd/gnu/work
+-/c/Users/runneradmin/AppData/Local/Temp/coreutils_gnudiff_sandbox_q5erdv_h/c0156_pwd/gnu/work
 +<WORK>
 
 ```
@@ -589,31 +589,6 @@ Try '<PROG> --help' for more information.
 @@ -1 +1 @@
 -cf4ab791c62b8d2b2109c90275287816 *-
 +cf4ab791c62b8d2b2109c90275287816  -
-
-```
-
-### `vdir` — `basic`
-- **Args:** `['-1']`
-- **Mismatch:** exit_code (GNU=0, cpp=2), stdout, stderr_presence (GNU=empty, cpp=non-empty)
-- **Exit Code:** GNU=`0` vs coreutils-cpp=`2`
-- **Stdout Diff:**
-```diff
---- GNU stdout
-+++ coreutils-cpp stdout
-@@ -1,3 +0,0 @@
--alpha.txt
--beta.log
--sub
-
-```
-- **Stderr:**
-```text
-GNU stderr:
-
----
-coreutils-cpp stderr:
-<PROG>: invalid option -- '1'
-Try '<PROG> --help' for more information.
 
 ```
 
