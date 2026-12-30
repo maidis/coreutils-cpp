@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-test:
     name: ${{ matrix.name }}
@@ -110,6 +114,12 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Sync to latest main before committing reports
+        shell: bash
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+
       - name: Download all OS GNU diff reports
         uses: actions/download-artifact@v4
         with:
@@ -127,5 +137,6 @@ jobs:
             echo "No changes in GNU diff reports."
           else
             git commit -m "ci: update GNU Coreutils differential reports (linux, macos, windows) [skip ci]"
-            git push
+            git pull --rebase origin main
+            git push origin main
           fi
