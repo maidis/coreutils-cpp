@@ -1,0 +1,124 @@
+name: CI (C++26 Build, Sandboxed CTest & GNU Coreutils Diff)
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'reports/gnu-diff-*.md'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (GCC 15 / C++26)
+            os: ubuntu-24.04
+            os_slug: linux
+            cxx: g++-15
+            gnu_bin_dir: /usr/bin
+          - name: macOS (Apple Clang / C++26)
+            os: macos-15
+            os_slug: macos
+            cxx: clang++
+            gnu_bin_dir: /opt/homebrew/opt/coreutils/libexec/gnubin
+          - name: Windows (MSVC / C++26)
+            os: windows-2025
+            os_slug: windows
+            cxx: cl
+            gnu_bin_dir: C:/Program Files/Git/usr/bin
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux C++26 toolchain
+        if: matrix.os_slug == 'linux'
+        shell: bash
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-15
+
+      - name: Install GNU Coreutils on macOS (Homebrew)
+        if: matrix.os_slug == 'macos'
+        shell: bash
+        run: brew install coreutils
+
+      - name: Configure CMake (C++26)
+        shell: bash
+        run: |
+          if [ "${{ matrix.os_slug }}" = "windows" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+          else
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+          fi
+
+      - name: Build all 90 utilities & unit tests
+        shell: bash
+        run: cmake --build build --config Release --parallel
+
+      - name: Run CTest (unit + sandboxed stdout/stderr/exit-code tests)
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Run GNU Coreutils Differential Test Suite (${{ matrix.os_slug }})
+        shell: bash
+        run: |
+          mkdir -p reports
+          BIN_DIR="build/bin"
+          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
+            BIN_DIR="build/bin/Release"
+          fi
+          PYTHON_CMD="$(command -v python3 || command -v python)"
+          "${PYTHON_CMD}" tests/gnu_diff_runner.py \
+            --bin-dir "${BIN_DIR}" \
+            --gnu-bin-dir "${{ matrix.gnu_bin_dir }}" \
+            --os-name "${{ matrix.os_slug }}" \
+            --report "reports/gnu-diff-${{ matrix.os_slug }}.md"
+          cat "reports/gnu-diff-${{ matrix.os_slug }}.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload GNU diff report artifact (${{ matrix.os_slug }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnu-diff-${{ matrix.os_slug }}
+          path: reports/gnu-diff-${{ matrix.os_slug }}.md
+          if-no-files-found: warn
+
+  publish-diff-reports:
+    name: Publish GNU Diff Reports to Repository
+    needs: build-and-test
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download all OS GNU diff reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: gnu-diff-*
+          path: reports
+          merge-multiple: true
+
+      - name: Commit updated reports/gnu-diff-{linux,macos,windows}.md
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/gnu-diff-*.md
+          if git diff --cached --quiet; then
+            echo "No changes in GNU diff reports."
+          else
+            git commit -m "ci: update GNU Coreutils differential reports (linux, macos, windows) [skip ci]"
+            git push
+          fi

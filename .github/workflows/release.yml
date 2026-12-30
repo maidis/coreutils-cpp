@@ -1,0 +1,129 @@
+name: Release (Linux / macOS / Windows Binaries)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g., v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package ${{ matrix.artifact_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            os_slug: linux
+            arch: x86_64
+            cxx: g++-15
+            ext: tar.gz
+            artifact_name: linux-x86_64
+          - os: macos-15
+            os_slug: macos
+            arch: arm64
+            cxx: clang++
+            ext: tar.gz
+            artifact_name: macos-arm64
+          - os: windows-2025
+            os_slug: windows
+            arch: x86_64
+            cxx: cl
+            ext: zip
+            artifact_name: windows-x86_64
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux C++26 toolchain
+        if: matrix.os_slug == 'linux'
+        shell: bash
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-15
+
+      - name: Configure & Build Release (all 90 utilities)
+        shell: bash
+        run: |
+          if [ "${{ matrix.os_slug }}" = "windows" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+          else
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+          fi
+          cmake --build build --config Release --parallel
+
+      - name: Verify CTest before packaging
+        shell: bash
+        run: ctest --test-dir build -C Release -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure
+
+      - name: Create release archive
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          PKG_DIR="coreutils-cpp-${TAG}-${{ matrix.artifact_name }}"
+          mkdir -p "dist/${PKG_DIR}/bin"
+          BIN_DIR="build/bin"
+          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
+            BIN_DIR="build/bin/Release"
+          fi
+          cp "${BIN_DIR}"/* "dist/${PKG_DIR}/bin/"
+          cp README.md LICENSE "dist/${PKG_DIR}/"
+          mkdir -p release-assets
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            (cd dist && 7z a "../release-assets/${PKG_DIR}.zip" "${PKG_DIR}")
+          else
+            tar -C dist -czf "release-assets/${PKG_DIR}.tar.gz" "${PKG_DIR}"
+          fi
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.artifact_name }}
+          path: release-assets/*
+
+  publish-release:
+    name: Create GitHub Release
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS & Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          gh release create "${TAG}" release-assets/* \
+            --title "coreutils-cpp ${TAG}" \
+            --notes "Modern C++26 cross-platform reimplementation of all 90 GNU Core Utilities for Linux, macOS, and Windows.
+
+          ### Highlights
+          - All 90 GNU Core Utilities implemented in Modern C++26 with zero mandatory external dependencies (optional Boost.Multiprecision).
+          - Shared \`coreutils_common\` library: GNU \`getopt_long\`-compatible option parser, 64 KiB buffered I/O, C++26 \`std::from_chars\` / \`std::chrono::sys_days\` parsing, POSIX/Win32 platform abstraction, pure C++26 MD5/CRC-32/sum, and arbitrary-precision \`BigInt\`.
+          - 6-layer sandboxed test suite (CTest unit tests + 465 integration & safety assertions + 240-case GNU Coreutils differential suite)." \
+            --verify-tag || gh release upload "${TAG}" release-assets/* --clobber

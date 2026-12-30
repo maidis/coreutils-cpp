@@ -1,45 +1,90 @@
-#include <iostream>
+/**
+ * @file whoami.cpp
+ * @brief GNU Coreutils `whoami` — print effective user name.
+ *
+ * Key C++26 concepts & idioms:
+ *  - Declarative CLI option parsing with `coreutils::args::parse` and `std::expected`.
+ *  - Cross-platform effective user resolution via `coreutils::platform::current_username()`.
+ *  - `std::println` for clean formatted output.
+ *
+ * Algorithm & GNU compliance:
+ *  - Supports `--help` and `--version`; rejects any unknown option or extra
+ *    positional operand with a diagnostic to `stderr` and exit status 1.
+ *  - Queries the effective user identity (equivalent to `id -un` on POSIX, and
+ *    `GetUserNameA` on Windows) and prints it followed by a newline.
+ */
 
-#if __has_include(<windows.h>)
-    #include <windows.h>
-    #define have_windows_h 1
-    #define INFO_BUFFER_SIZE 32767
-#else
-    #include <unistd.h>
-    #include <pwd.h>
-    #define have_windows_h 0
-#endif
+#include "coreutils/args.hpp"
+#include "coreutils/io.hpp"
+#include "coreutils/platform.hpp"
+#include "coreutils/version.hpp"
 
-int main(int argc, char *argv[])
-{
-    if (argc == 2 && argv[1] == std::string("--help"))
-    {
-        std::cout << R"(Usage: whoami [OPTION]...
-Print the user name associated with the current effective user ID.
-Same as id -un.
+#include <array>
+#include <cstdio>
+#include <print>
+#include <string>
+#include <string_view>
 
-      --help     display this help and exit
-      --version  output version information and exit)" << '\n';
+namespace {
 
-        return 0;
+enum OptId : int {
+    kOptHelp = 256,
+    kOptVersion,
+};
+
+constexpr std::array<coreutils::args::OptionSpec, 2> kOptions{{
+    {'\0', "help",    coreutils::args::ArgRequirement::None, kOptHelp},
+    {'\0', "version", coreutils::args::ArgRequirement::None, kOptVersion},
+}};
+
+void print_help(std::string_view prog) {
+    std::println(
+        "Usage: {} [OPTION]...\n"
+        "Print the user name associated with the current effective user ID.\n"
+        "Same as id -un.\n"
+        "\n"
+        "      --help        display this help and exit\n"
+        "      --version     output version information and exit",
+        prog);
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    coreutils::io::init_stdio();
+    const std::string prog = coreutils::args::program_name(argc, argv, "whoami");
+
+    const auto parsed = coreutils::args::parse(argc, argv, kOptions);
+    if (!parsed) {
+        coreutils::error_msg(prog, "{}", parsed.error());
+        coreutils::print_try_help(prog);
+        return coreutils::exit_code::kFailure;
     }
-    else if (argc == 1)
-    {
-        // https://stackoverflow.com/questions/2189245/how-can-i-get-the-username-of-the-person-executing-my-program
-        #if have_windows_h == 1
-            bufCharCount = INFO_BUFFER_SIZE;
-            GetUserName(infoBuf, &bufCharCount);
-            std::cout << infoBuf << std::endl;
-        // https://pubs.opengroup.org/onlinepubs/009695399/functions/getpwuid.html
-        #else
-            struct passwd *pwd;
-            pwd = getpwuid(geteuid());
-            std::cout << pwd->pw_name << std::endl;
-        #endif
+
+    if (parsed->has_id(kOptHelp)) {
+        print_help(prog);
+        return std::fflush(stdout) == 0 ? coreutils::exit_code::kSuccess
+                                        : coreutils::exit_code::kFailure;
     }
-    else
-    {
-        std::cout << "unrecognized option '" << argv[1] << "'\n";
+    if (parsed->has_id(kOptVersion)) {
+        coreutils::print_version("whoami");
+        return std::fflush(stdout) == 0 ? coreutils::exit_code::kSuccess
+                                        : coreutils::exit_code::kFailure;
     }
-    return 0;
+
+    if (!parsed->operands.empty()) {
+        coreutils::error_msg(prog, "extra operand '{}'", parsed->operands.front());
+        coreutils::print_try_help(prog);
+        return coreutils::exit_code::kFailure;
+    }
+
+    const std::string username = coreutils::platform::current_username();
+    if (username.empty()) {
+        coreutils::error_msg(prog, "cannot find name for user ID {}", coreutils::platform::current_euid());
+        return coreutils::exit_code::kFailure;
+    }
+
+    std::println("{}", username);
+    return std::fflush(stdout) == 0 ? coreutils::exit_code::kSuccess
+                                    : coreutils::exit_code::kFailure;
 }

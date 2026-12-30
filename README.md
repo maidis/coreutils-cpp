@@ -1,103 +1,154 @@
 # coreutils-cpp
 
-[The GNU Core Utilities](https://www.gnu.org/software/coreutils/) are the basic file, shell and text manipulation utilities of the GNU operating system. These are the core utilities which are expected to exist on every operating system. [Mirror of coreutils' repository](https://github.com/coreutils/coreutils).
+[The GNU Core Utilities](https://www.gnu.org/software/coreutils/) are the basic file, shell, and text manipulation utilities of the GNU operating system. [Mirror of coreutils' repository](https://github.com/coreutils/coreutils).
 
-[coreutils-cpp](https://github.com/maidis/coreutils-cpp) is a project that aims to reimplement GNU Core Utilities in Modern C++.
+**coreutils-cpp** is a complete, cross-platform reimplementation of all **90 GNU Core Utilities** in **Modern C++26** targeting **Linux**, **macOS**, and **Windows** — written with drop-in GNU/POSIX compatibility, high performance, zero mandatory third-party dependencies (optional header-only `Boost.Multiprecision`), and educational clarity.
 
-| Utility |Definition | Completeness | Purity |
-| ------- |---------- | ------------ | ------ |
-|base64|Encodes binary strings into text representations using the base64 encoding format|||
-|basename|Removes the path prefix from a given pathname|||
-|cat|Concatenates and prints files on the standard output|||
-|chcon|Changes file security context|||
-|chgrp|Changes file group ownership|||
-|chmod|Changes the permissions of a file or directory|||
-|chown|Changes the user and/or group ownership of a given file, directory, or symbolic link|||
-|chroot|Changes the root directory|||
-|cksum|Checksums and counts the bytes in a file|||
-|comm|Compares two sorted files line by line|||
-|[cp](https://github.com/maidis/coreutils-cpp/tree/main/cp)|Copies a file or directory|||
-|csplit|Splits a file into context-determined pieces|||
-|cut|Cuts sections from each line of a file|||
-|date|Displays the system date and time|||
-|dd|Duplicates disk or data|||
-|df|Displays the amount of available disk space for file systems|||
-|[dirname](https://github.com/maidis/coreutils-cpp/tree/main/dirname)|Strips non-directory suffix from file name|||
-|du|Shows disk usage on file systems|||
-|echo|Displays a specified line of text|||
-|env|Displays and modifies environment variables|||
-|expand|Converts tabs into spaces|||
-|expr|Evaluates expressions|||
-|factor|Factors numbers|||
-|[false](https://github.com/maidis/coreutils-cpp/tree/main/false)|Exits unsuccessfully, returns 1|||
-|fmt|Simplifies and optimizes text files|||
-|fold|Wraps each line in an input file to fit a specified width and prints it to the standard output|||
-|groups|Prints the groups of which the user is a member|||
-|head|Prints the first lines of one or more files or piped data to standard output|||
-|hostid|Prints the numeric identifier for the current host|||
-|hostname|Views or changes a system's domain and hostname|||
-|id|Prints real or effective UID and GID|||
-|install|Copies files to a specified destination and set attributes|||
-|join|Joins the two files based on a key field present in both the files|||
-|kill|Sends a signal to specified processes or process groups causing them to act according to the signal|||
-|link|Createss a link to a file|||
-|ln|Creates a hard link or a symbolic link to an existing file or directory|||
-|logname|Prints the user's login name|||
-|[ls](https://github.com/maidis/coreutils-cpp/tree/main/ls)|Lists the files in a directory|||
-|md5sum|Verifies data integrity using MD5|||
-|mkdir|Creates one or more new directories|||
-|mkfifo|Makes a FIFO special file with name pathname|||
-|mknod|Creates a filesystem node|||
-|mktemp|Creates a temporary file or directory|||
-|mv|Moves one or more files or directories from one place to another|||
-|nice|Modifies scheduling priority|||
-|nl|Numbers the lines in a file|||
-|nohup|Allows a command to continue running after logging out|||
-|[nproc](https://github.com/maidis/coreutils-cpp/tree/main/nproc)|Prints the number of processing units available|||
-|numfmt|Converts the numbers to/from human readable format|||
-|od|Displays content of a file in different human-readable formats like hexadecimal, octal and ASCII characters|||
-|paste|Joins files horizontally|||
-|pathchk|Checks whether file names are valid or portable|||
-|pinky|Fetch information related to system users|||
-|pr|Prepares a text file for printing|||
-|printenv|Prints environment variables|||
-|printf|Formats and prints data|||
-|ptx|Rroduces a permuted index of file contents|||
-|[pwd](https://github.com/maidis/coreutils-cpp/tree/main/pwd)|Prints the current working directory|||
-|readlink|Displays value of a symbolic link|||
-|realpath|Prints the resolved path|||
-|rm|Removes files or directories|||
-|rmdir|Removes an empty directory|||
-|runcon|Runs command with specified security context|||
-|seq|Prints a sequence of numbers|||
-|shred|Securely delete files and devices so that it is extremely difficult to recover them|||
-|shuf|Generates random permutations from input lines to standard output|||
-|[sleep](https://github.com/maidis/coreutils-cpp/tree/main/sleep)|Delays for a specified amount of time|||
-|sort|Sorts the file contents in ascending order by default|||
-|split|Splits files into multiple files|||
-|stat|Returns file attributes about an inode|||
-|sum|Displays the checksum and block count of a file|||
-|tac|Concatenates and prints files in reverse|||
-|tail|Shows data from the end of a file|||
-|tee|Sends output to multiple files|||
-|timeout|Runs a command with a time limit|||
-|touch|Updates the access date and/or modification date of a computer file or directory|||
-|tr|Translates or deletes characters|||
-|[true](https://github.com/maidis/coreutils-cpp/tree/main/true)|Exits successfully, returns 0|||
-|truncate|Shrink or extend the size of a file to a given size|||
-|tsort|Performs a topological sort on its input|||
-|tty|Prints terminal name|||
-|uname|Prints system information|||
-|unexpand|Converts spaces to tabs|||
-|uniq|Filter adjacent matching lines from input|||
-|unlink|Removes the specified file using the unlink function|||
-|uptime|Tells how long the system has been running|||
-|wc|Count the number of lines, words, and bytes in the files or standard input|||
-|who|Displays a list of users who are currently logged into the computer|||
-|[whoami](https://github.com/maidis/coreutils-cpp/tree/main/whoami)|Prints the effective username of the current user when invoked|||
-|[yes](https://github.com/maidis/coreutils-cpp/tree/main/yes)|Outputs an affirmative response, or a user-defined string of text, continuously until killed|||
+---
 
-There are dozens of similar projects written in C++ or other programming languages:
+## Highlights & Educational Architecture
+
+* **Modern C++26 throughout:** `std::print` / `std::println`, `std::expected`, `std::format`, `std::ranges`, `std::span`, `std::string_view`, `std::from_chars`, `std::filesystem`, `std::chrono`, `std::bit` (`std::rotl`), `consteval`/`constexpr` lookup tables.
+* **Clean modular shared core (`include/coreutils/` + `src/coreutils/`):**
+  * `args.hpp` — GNU `getopt_long`-compatible CLI option parser (short clusters `-la`, `-n5`, `--long=val`, unambiguous abbreviations, optional args, `--`, `POSIXLY_CORRECT` / stop-at-first-operand).
+  * `io.hpp` — 64 KiB buffered binary/text streaming I/O, Windows `_setmode(..., _O_BINARY)` handling, RAII `UniqueFile`, record reading (`\n` / `\0`).
+  * `parse.hpp` — Strict `std::from_chars` numeric parsing, GNU size suffixes (`K`/`KiB`/`kB`..`E`), floating-point durations (`s`/`m`/`h`/`d`), full octal & symbolic `chmod` mode evaluation (`u+rwx,go-w,a=rX`), flexible date parsing (`@epoch`, ISO-8601, relative), escape sequence decoding.
+  * `platform.hpp` — Cross-platform POSIX / Win32 abstraction layer for `stat`/`lstat`, permissions, timestamps, users/groups, signals, process execution & timeouts, filesystem mounts (`df`), `uname`, `uptime`, login sessions (`who`/`pinky`), symlinks/hardlinks, FIFOs/device nodes, and native Linux SELinux xattrs.
+  * `human.hpp` — GNU human-readable binary/SI size formatting (`ls`, `df`, `du`, `numfmt`).
+  * `hash.hpp` — Pure C++26 incremental RFC 1321 MD5, compile-time table POSIX CRC-32 (`cksum`), BSD 16-bit and SysV 16-bit checksums (`sum`).
+  * `bigint.hpp` — Arbitrary-precision integer (`Boost.Multiprecision` when installed, with a self-contained pure C++26 fallback) powering `factor` (deterministic Miller-Rabin + Brent's Pollard's rho) and `expr`.
+* **Cross-platform Windows, Linux & macOS:** Every one of the 90 utilities compiles and runs cleanly on Linux (GCC/Clang), macOS (Apple Clang/GCC), and Windows (MSVC). Kernel-specific Linux/POSIX facilities (`chcon`, `runcon`, `chroot`, `mkfifo`, `mknod`) use native kernel APIs where available and provide clean, predictable diagnostics on platforms without those kernel features.
+
+---
+
+## Building & Testing
+
+### Requirements
+* **CMake** ≥ 3.25
+* A **C++26-capable compiler**: Apple Clang 21+, LLVM Clang 20+, GCC 15/16+, or MSVC 19.40+
+* *(Optional)* **Boost** (header-only `Boost.Multiprecision`; builds with zero external dependencies when omitted)
+* *(Optional)* **Python 3.8+** for the 90-utility integration test runner
+
+### Build & Run Tests
+
+```bash
+# Configure and build all 90 utilities + unit tests
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+
+# Run unit tests and the 90-utility integration suite
+ctest --test-dir build --output-on-failure
+```
+
+To build in **zero-dependency pure C++26 mode** (without Boost):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+cmake --build build --parallel
+```
+
+Built executables are placed in `build/bin/`.
+
+---
+
+## Utilities Matrix (90 / 90 Implemented)
+
+| Utility | Definition | Completeness | Purity |
+| ------- | ---------- | ------------ | ------ |
+| [base64](base64/base64.cpp) | Encodes/decodes binary data using RFC 4648 base64 | Full (`-d`, `-i`, `-w`) | Pure C++26 |
+| [basename](basename/basename.cpp) | Strips directory and suffix from filenames | Full (`-a`, `-s`, `-z`) | Pure C++26 |
+| [cat](cat/cat.cpp) | Concatenates files and prints on standard output | Full (`-A`, `-b`, `-e`, `-E`, `-n`, `-s`, `-t`, `-T`, `-u`, `-v`) | Pure C++26 |
+| [chcon](chcon/chcon.cpp) | Changes file SELinux security context | Full (`-h`, `-R`, `-H/-L/-P`, `-v`, `--reference`, `-u/-r/-t/-l`) | Native Linux xattr / Cross-platform |
+| [chgrp](chgrp/chgrp.cpp) | Changes file group ownership | Full (`-R`, `-h`, `-H/-L/-P`, `-c`, `-f`, `-v`, `--reference`) | POSIX / Cross-platform |
+| [chmod](chmod/chmod.cpp) | Changes file mode bits (octal & symbolic) | Full (`-R`, `-c`, `-f`, `-v`, `--reference`, `--preserve-root`) | POSIX & Win32 |
+| [chown](chown/chown.cpp) | Changes file owner and group | Full (`-R`, `-h`, `-H/-L/-P`, `-c`, `-f`, `-v`, `--from`, `--reference`) | POSIX / Cross-platform |
+| [chroot](chroot/chroot.cpp) | Runs command or interactive shell with special root directory | Full (`--userspec`, `--groups`, `--skip-chdir`) | POSIX / Cross-platform |
+| [cksum](cksum/cksum.cpp) | Prints POSIX CRC-32 checksum and byte counts | Full (POSIX CRC-32, `-a`, `--raw`, `--tag`, `--untagged`) | Pure C++26 |
+| [comm](comm/comm.cpp) | Compares two sorted files line by line | Full (`-1`, `-2`, `-3`, `--check-order`, `--output-delimiter`, `--total`, `-z`) | Pure C++26 |
+| [cp](cp/cp.cpp) | Copies files and directories | Full (`-a`, `-r/-R`, `-f`, `-i`, `-n`, `-u`, `-v`, `-p`, `-d/-P/-L`, `-l`, `-s`, `-t/-T`, `--parents`) | C++26 + Platform |
+| [csplit](csplit/csplit.cpp) | Splits a file into sections determined by context lines | Full (`-b`, `-f`, `-k`, `-n`, `-s/-q`, `-z`, regex/offset/repeat patterns) | Pure C++26 |
+| [cut](cut/cut.cpp) | Removes sections from each line of files | Full (`-b`, `-c`, `-d`, `-f`, `-s`, `--complement`, `--output-delimiter`, `-z`) | Pure C++26 |
+| [date](date/date.cpp) | Prints or sets system date and time | Full (`-d`, `-f`, `-I`, `-R`, `--rfc-3339`, `-r`, `-u`, `+FORMAT` incl. `%N`, `%s`, `%:z`) | C++26 + Platform |
+| [dd](dd/dd.cpp) | Converts and copies a file | Full (`if/of/ibs/obs/bs/cbs/skip/seek/count/conv/iflag/oflag/status`) | C++26 + Platform |
+| [df](df/df.cpp) | Reports file system space usage | Full (`-a`, `-B`, `-h`, `-H`, `-i`, `-k`, `-l`, `-P`, `-T`, `-t`, `-x`, `--total`, `--output`) | POSIX & Win32 |
+| [dirname](dirname/dirname.cpp) | Strips last component from file name | Full (`-z`, multi-operand, POSIX root/`..` semantics) | Pure C++26 |
+| [du](du/du.cpp) | Estimates file space usage (hard-link deduplicated) | Full (`-a`, `-b`, `-B`, `-c`, `-d`, `-h`, `--si`, `-k`, `-m`, `-L`, `-s`, `-S`, `-x`, `-0`, `--apparent-size`) | C++26 + Platform |
+| [echo](echo/echo.cpp) | Displays a line of text | Full (`-n`, `-e`, `-E`, backslash/octal/hex escapes) | Pure C++26 |
+| [env](env/env.cpp) | Runs a program in a modified environment | Full (`-i`, `-0`, `-u`, `-C`, `-S`, `-v`, `NAME=VALUE`) | POSIX & Win32 |
+| [expand](expand/expand.cpp) | Converts tabs to spaces | Full (`-i`, `-t N/LIST`, `/N`, `+N`) | Pure C++26 |
+| [expr](expr/expr.cpp) | Evaluates expressions (BigInt + BRE regex) | Full (all operators, precedence, `match`/`substr`/`index`/`length`, exit codes 0-3) | C++26 (+ optional Boost) |
+| [factor](factor/factor.cpp) | Prints prime factors of integers (arbitrary precision) | Full (`-h/--exponents`, Miller-Rabin + Brent's Pollard's rho, stdin & CLI) | C++26 (+ optional Boost) |
+| [false](false/false.cpp) | Does nothing, unsuccessfully (always exits 1) | Full (`--help`, `--version`, exit 1) | Pure C++26 |
+| [fmt](fmt/fmt.cpp) | Simple optimal text formatter (Knuth-Plass DP) | Full (`-c`, `-p`, `-s`, `-t`, `-u`, `-w`, `-g`) | Pure C++26 |
+| [fold](fold/fold.cpp) | Wraps each input line to fit in specified width | Full (`-b`, `-s`, `-w`, tab/BS/CR column tracking) | Pure C++26 |
+| [groups](groups/groups.cpp) | Prints the groups a user is in | Full (current process & specified usernames) | POSIX & Win32 |
+| [head](head/head.cpp) | Outputs the first part of files | Full (`-c [-]NUM`, `-n [-]NUM`, `-q`, `-v`, `-z`, obsolete `-NUM`) | Pure C++26 |
+| [hostid](hostid/hostid.cpp) | Prints numeric identifier for the current host | Full (8-hex-digit output) | POSIX & Win32 |
+| [hostname](hostname/hostname.cpp) | Shows or sets the system's host name | Full (get/set, `-s`, `-f`) | POSIX & Win32 |
+| [id](id/id.cpp) | Prints real and effective user and group IDs | Full (`-a`, `-g`, `-G`, `-n`, `-r`, `-u`, `-z`, `-Z`, `[USER]...`) | POSIX & Win32 |
+| [install](install/install.cpp) | Copies files and sets attributes | Full (`-d`, `-D`, `-m`, `-o`, `-g`, `-p`, `-v`, `-C`, `-b`, `-t/-T`) | C++26 + Platform |
+| [join](join/join.cpp) | Joins lines of two files on a common field | Full (`-a`, `-e`, `-i`, `-1`, `-2`, `-j`, `-o`, `-t`, `-v`, `--header`, `-z`) | Pure C++26 |
+| [kill](kill/kill.cpp) | Sends signals to processes, or lists signals | Full (`-s`, `-SIG`, `-l`, `-L/-t`) | POSIX & Win32 |
+| [link](link/link.cpp) | Calls link function to create a hard link | Full (strict 2-operand POSIX semantics) | C++26 + Platform |
+| [ln](ln/ln.cpp) | Makes links between files | Full (`-s`, `-f`, `-i`, `-n`, `-r`, `-v`, `-t/-T`, `-b`) | C++26 + Platform |
+| [logname](logname/logname.cpp) | Prints user's login name | Full | POSIX & Win32 |
+| [ls](ls/ls.cpp) | Lists directory contents | Full (`-a/-A`, `-l`, `-h/--si`, `-1/-C/-m`, `-d`, `-F/-p`, `-R`, `-r`, `-S/-t/-X/-U/-f`, `-i`, `-s`, `-n`, `-L`, `--color`, `--group-directories-first`, `--time-style`) | C++26 + Platform |
+| [md5sum](md5sum/md5sum.cpp) | Computes and checks MD5 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
+| [mkdir](mkdir/mkdir.cpp) | Makes directories | Full (`-m`, `-p`, `-v`) | C++26 + Platform |
+| [mkfifo](mkfifo/mkfifo.cpp) | Makes FIFOs (named pipes) | Full (`-m`) | POSIX / Cross-platform |
+| [mknod](mknod/mknod.cpp) | Makes block or character special files / FIFOs | Full (`-m`, `p`/`b`/`c`/`u`) | POSIX / Cross-platform |
+| [mktemp](mktemp/mktemp.cpp) | Creates a temporary file or directory safely | Full (`-d`, `-u`, `-q`, `--suffix`, `-p/--tmpdir`, `-t`) | C++26 + Platform |
+| [mv](mv/mv.cpp) | Moves (renames) files (with cross-device fallback) | Full (`-f`, `-i`, `-n`, `-u`, `-v`, `-t/-T`) | C++26 + Platform |
+| [nice](nice/nice.cpp) | Runs a program with modified scheduling priority | Full (`-n/--adjustment`, print/exec) | POSIX & Win32 |
+| [nl](nl/nl.cpp) | Numbers lines of files | Full (`-b`, `-h`, `-f`, `-d`, `-i`, `-l`, `-n`, `-p`, `-s`, `-v`, `-w`) | Pure C++26 |
+| [nohup](nohup/nohup.cpp) | Runs a command immune to hangups | Full (SIGHUP ignore, tty redirection to `nohup.out`, exit 125-127) | POSIX & Win32 |
+| [nproc](nproc/nproc.cpp) | Prints number of processing units available | Full (`--all`, `--ignore=N`, `OMP_NUM_THREADS`/`OMP_THREAD_LIMIT`) | POSIX & Win32 |
+| [numfmt](numfmt/numfmt.cpp) | Converts numbers from/to human-readable strings | Full (`--from`, `--to`, `--from-unit`, `--to-unit`, `--padding`, `--round`, `--suffix`, `--format`, `--field`, `-d`, `--header`, `--invalid`, `-z`) | Pure C++26 |
+| [od](od/od.cpp) | Dumps files in octal and other formats | Full (`-A`, `-j`, `-N`, `-S`, `-t`, `-v`, `-w`, traditional `-a/-b/-c/-d/-f/-i/-l/-o/-s/-x`) | Pure C++26 |
+| [paste](paste/paste.cpp) | Merges lines of files | Full (`-d` with escapes, `-s`, `-z`, multi-`-` stdin) | Pure C++26 |
+| [pathchk](pathchk/pathchk.cpp) | Checks whether file names are valid or portable | Full (`-p`, `-P`, `--portability`) | Pure C++26 |
+| [pinky](pinky/pinky.cpp) | Lightweight finger information | Full (`-l`, `-b`, `-h`, `-p`, `-s`, `-f`, `-w`, `-i`, `-q`) | POSIX & Win32 |
+| [pr](pr/pr.cpp) | Converts text files for printing | Full (`-l`, `-w`, `-W`, `-h`, `-t`, `-T`, `-n`, `-d`, `-m`, `--columns`, `-a`, `-o`, `-s`, `-f/-F`, `+FIRST[:LAST]`) | Pure C++26 |
+| [printenv](printenv/printenv.cpp) | Prints all or part of environment | Full (`-0`, exit 1 if missing) | POSIX & Win32 |
+| [printf](printf/printf.cpp) | Formats and prints data | Full (all conversion specifiers, `%b`, `%q`, dynamic `*` width/precision, char constants, format reuse) | Pure C++26 |
+| [ptx](ptx/ptx.cpp) | Produces a permuted index of file contents | Full (`-A`, `-G`, `-F`, `-f`, `-g`, `-i`, `-o`, `-r`, `-w`, `-W`, `-O`, `-T`) | Pure C++26 |
+| [pwd](pwd/pwd.cpp) | Prints name of current/working directory | Full (`-L` with `$PWD` validation, `-P` physical) | C++26 + Platform |
+| [readlink](readlink/readlink.cpp) | Prints resolved symbolic links or canonical file names | Full (`-f`, `-e`, `-m`, `-n`, `-q/-s`, `-v`, `-z`) | C++26 + Platform |
+| [realpath](realpath/realpath.cpp) | Prints the resolved path | Full (`-e`, `-m`, `-L`, `-P`, `-q`, `--relative-to`, `--relative-base`, `-s`, `-z`) | C++26 + Platform |
+| [rm](rm/rm.cpp) | Removes files or directories | Full (`-f`, `-i`, `-I`, `-r/-R`, `-d`, `-v`, `--preserve-root`, `--no-preserve-root`) | C++26 + Platform |
+| [rmdir](rmdir/rmdir.cpp) | Removes empty directories | Full (`-p`, `--ignore-fail-on-non-empty`, `-v`) | C++26 + Platform |
+| [runcon](runcon/runcon.cpp) | Runs command with specified SELinux security context | Full (`-c`, `-t`, `-u`, `-r`, `-l`, print current context) | Native Linux / Cross-platform |
+| [seq](seq/seq.cpp) | Prints a sequence of numbers | Full (`-f`, `-s`, `-w`, exact integer & float precision inference) | Pure C++26 |
+| [shred](shred/shred.cpp) | Overwrites a file to hide its contents, and optionally deletes it | Full (`-f`, `-n`, `-s`, `-u`, `-v`, `-x`, `-z`, fsync + obfuscated rename) | C++26 + Platform |
+| [shuf](shuf/shuf.cpp) | Generates random permutations | Full (`-e`, `-i`, `-n`, `-o`, `--random-source`, `-r`, `-z`) | Pure C++26 |
+| [sleep](sleep/sleep.cpp) | Delays for a specified amount of time | Full (multi-arg sum, float + `inf`, `s`/`m`/`h`/`d`) | Pure C++26 |
+| [sort](sort/sort.cpp) | Sorts lines of text files | Full (`-b`, `-d`, `-f`, `-g`, `-h`, `-i`, `-M`, `-n`, `-R`, `-r`, `-V`, `-c/-C`, `-k`, `-m`, `-o`, `-s`, `-t`, `-u`, `-z`, `-S`, `-T`) | Pure C++26 |
+| [split](split/split.cpp) | Splits a file into pieces | Full (`-a`, `-b`, `-C`, `-d`, `-x`, `-l`, `-n`, `-e`, `--additional-suffix`, `-t`, `--verbose`) | Pure C++26 |
+| [stat](stat/stat.cpp) | Displays file or file system status | Full (`-L`, `-f`, `-c`, `--printf`, `-t`, all GNU `%` directives) | POSIX & Win32 |
+| [sum](sum/sum.cpp) | Checksums and counts the blocks in a file | Full (`-r` BSD 16-bit, `-s/--sysv` SysV 16-bit) | Pure C++26 |
+| [tac](tac/tac.cpp) | Concatenates and prints files in reverse | Full (`-b`, `-r`, `-s`) | Pure C++26 |
+| [tail](tail/tail.cpp) | Outputs the last part of files | Full (`-c [+]NUM`, `-n [+]NUM`, `-f`, `-F`, `-s`, `-q`, `-v`, `-z`, `-NUM`) | Pure C++26 |
+| [tee](tee/tee.cpp) | Reads from stdin and writes to stdout and files | Full (`-a`, `-i`, `-p`, 64 KiB buffered streaming) | Pure C++26 |
+| [timeout](timeout/timeout.cpp) | Runs a command with a time limit | Full (`--preserve-status`, `--foreground`, `-k`, `-s`, `-v`, exit 124-127) | POSIX & Win32 |
+| [touch](touch/touch.cpp) | Changes file timestamps | Full (`-a`, `-m`, `-c`, `-d`, `-r`, `-t`, `-h`) | POSIX & Win32 |
+| [tr](tr/tr.cpp) | Translates or deletes characters | Full (`-c/-C`, `-d`, `-s`, `-t`, ranges, `[:class:]`, `[c*n]`, `[=c=]`, escapes) | Pure C++26 |
+| [true](true/true.cpp) | Does nothing, successfully (always exits 0) | Full (`--help`, `--version`, exit 0) | Pure C++26 |
+| [truncate](truncate/truncate.cpp) | Shrinks or extends the size of a file | Full (`-c`, `-o`, `-r`, `-s` with `+`/`-`/`<`/`>`/`/`/`%` prefixes) | C++26 + Platform |
+| [tsort](tsort/tsort.cpp) | Performs topological sort (with cycle detection) | Full (Kahn's algorithm + GNU-compatible cycle breaking) | Pure C++26 |
+| [tty](tty/tty.cpp) | Prints the file name of the terminal connected to stdin | Full (`-s/--silent/--quiet`, exit codes 0/1/2) | POSIX & Win32 |
+| [uname](uname/uname.cpp) | Prints system information | Full (`-a`, `-s`, `-n`, `-r`, `-v`, `-m`, `-p`, `-i`, `-o`) | POSIX & Win32 |
+| [unexpand](unexpand/unexpand.cpp) | Converts spaces to tabs | Full (`-a`, `--first-only`, `-t N/LIST`) | Pure C++26 |
+| [uniq](uniq/uniq.cpp) | Reports or omits repeated lines | Full (`-c`, `-d`, `-D`, `-f`, `-i`, `-s`, `-u`, `-w`, `-z`, `--group`) | Pure C++26 |
+| [unlink](unlink/unlink.cpp) | Calls unlink function to remove a specified file | Full (strict single-file non-directory removal) | C++26 + Platform |
+| [uptime](uptime/uptime.cpp) | Tells how long the system has been running | Full (GNU default format, `-p/--pretty`, `-s/--since`) | POSIX & Win32 |
+| [wc](wc/wc.cpp) | Prints newline, word, and byte counts | Full (`-c`, `-m` UTF-8, `-l`, `-L`, `-w`, `--files0-from`, `--total`) | Pure C++26 |
+| [who](who/who.cpp) | Shows who is logged on | Full (`-a`, `-b`, `-d`, `-H`, `-l`, `-m`, `-p`, `-q`, `-r`, `-s`, `-T/-w`, `-u`, `who am i`) | POSIX & Win32 |
+| [whoami](whoami/whoami.cpp) | Prints effective user name | Full | POSIX & Win32 |
+| [yes](yes/yes.cpp) | Outputs a string repeatedly until killed | Full (64 KiB pre-filled page buffer, clean pipe close) | Pure C++26 |
+
+---
+
+## Similar Projects
 
 - [uutils/coreutils](https://github.com/uutils/coreutils) (Rust)
 - [redox-os/coreutils](https://github.com/redox-os/coreutils) (Rust)

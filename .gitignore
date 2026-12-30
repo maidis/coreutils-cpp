@@ -1,3 +1,8 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+
 # Prerequisites
 *.d
 
@@ -30,3 +35,8 @@
 *.exe
 *.out
 *.app
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
