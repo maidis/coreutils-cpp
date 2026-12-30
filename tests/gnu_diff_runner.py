@@ -40,16 +40,18 @@ from typing import Callable, Optional
 if platform.system() != "Windows":
     import resource
 
-ALL_90 = [
-    "base64", "basename", "cat", "chcon", "chgrp", "chmod", "chown", "chroot", "cksum", "comm",
-    "cp", "csplit", "cut", "date", "dd", "df", "dirname", "du", "echo", "env",
-    "expand", "expr", "factor", "false", "fmt", "fold", "groups", "head", "hostid", "hostname",
-    "id", "install", "join", "kill", "link", "ln", "logname", "ls", "md5sum", "mkdir",
-    "mkfifo", "mknod", "mktemp", "mv", "nice", "nl", "nohup", "nproc", "numfmt", "od",
-    "paste", "pathchk", "pinky", "pr", "printenv", "printf", "ptx", "pwd", "readlink", "realpath",
-    "rm", "rmdir", "runcon", "seq", "shred", "shuf", "sleep", "sort", "split", "stat",
-    "sum", "tac", "tail", "tee", "timeout", "touch", "tr", "true", "truncate", "tsort",
-    "tty", "uname", "unexpand", "uniq", "unlink", "uptime", "wc", "who", "whoami", "yes",
+ALL_107 = [
+    "arch", "b2sum", "base32", "base64", "basename", "basenc", "cat", "chcon", "chgrp", "chmod",
+    "chown", "chroot", "cksum", "comm", "cp", "csplit", "cut", "date", "dd", "df",
+    "dir", "dircolors", "dirname", "du", "echo", "env", "expand", "expr", "factor", "false",
+    "fmt", "fold", "groups", "head", "hostid", "hostname", "id", "install", "join", "kill",
+    "link", "ln", "logname", "ls", "md5sum", "mkdir", "mkfifo", "mknod", "mktemp", "mv",
+    "nice", "nl", "nohup", "nproc", "numfmt", "od", "paste", "pathchk", "pinky", "pr",
+    "printenv", "printf", "ptx", "pwd", "readlink", "realpath", "rm", "rmdir", "runcon", "seq",
+    "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shred", "shuf", "sleep", "sort", "split",
+    "stat", "stdbuf", "stty", "sum", "sync", "tac", "tail", "tee", "test", "timeout",
+    "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand", "uniq", "unlink",
+    "uptime", "users", "vdir", "wc", "who", "whoami", "yes",
 ]
 
 SYSTEM = platform.system()
@@ -917,6 +919,58 @@ def build_all_cases() -> list[DiffCase]:
     add("yes", "default-y", [], max_stdout_bytes=64)
     add("yes", "multi-arg", ["hello", "world"], max_stdout_bytes=64)
 
+    # --- 17 Additional GNU Coreutils 9.x Utilities (91..107) ---
+    # 91. arch
+    add("arch", "default", [])
+
+    # 92..97. sha1sum / sha224sum / sha256sum / sha384sum / sha512sum / b2sum
+    for h_util in ("sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "b2sum"):
+        add(h_util, "stdin-abc", stdin=b"abc")
+        add(h_util, "stdin-empty", stdin=b"")
+        add(h_util, "tag-file", ["--tag", "a.txt"], setup=mk_text({"a.txt": b"coreutils-cpp\n"}))
+    add("b2sum", "length-128", ["-l", "128"], stdin=b"abc")
+
+    # 98. base32
+    add("base32", "encode", stdin=b"foobar")
+    add("base32", "decode", ["-d"], stdin=b"MZXW6YTBOI======\n")
+
+    # 99. basenc
+    add("basenc", "base16", ["--base16"], stdin=b"Hello!")
+    add("basenc", "base16-dec", ["--base16", "-d"], stdin=b"48656C6C6F21\n")
+    add("basenc", "base64url", ["--base64url"], stdin=b"\xfb\xff\xfe")
+    add("basenc", "base2msbf", ["--base2msbf"], stdin=b"AB")
+    add("basenc", "z85", ["--z85"], stdin=b"\x86\x4f\xd2\x6f\xb5\x59\xf7\x5b")
+
+    # 100. test
+    add("test", "int-lt-true", ["2", "-lt", "3"])
+    add("test", "int-lt-false", ["5", "-lt", "3"])
+    add("test", "str-eq", ["abc", "=", "abc"])
+    add("test", "compound-not", ["!", "-z", "hello", "-a", "10", "-ge", "10"])
+    add("test", "file-exists", ["-f", "a.txt"], setup=mk_text({"a.txt": b"x"}))
+    add("test", "empty", [])
+
+    # 101. dir
+    add("dir", "one-per-line", ["-1"], setup=mk_tree_for_ls)
+
+    # 102. vdir
+    add("vdir", "basic", ["-1"], setup=mk_tree_for_ls)
+
+    # 103. dircolors
+    add("dircolors", "bourne", ["-b"], stdout_transform=norm_nonempty)
+    add("dircolors", "csh", ["-c"], stdout_transform=norm_nonempty)
+
+    # 104. sync (scoped to a single sandbox file, never global)
+    add("sync", "single-file", ["f.txt"], setup=mk_text({"f.txt": b"syncme"}))
+
+    # 105. stty (non-tty stdin -> compare exit status)
+    add("stty", "not-a-tty", [], stdin=b"", check_exit_only=True, skip_on_win=True)
+
+    # 106. stdbuf
+    add("stdbuf", "unbuffered-echo", ["-o0", "{BIN_ECHO}", "hello_stdbuf"], skip_on_win=True)
+
+    # 107. users
+    add("users", "default", [], check_exit_only=True, skip_on_win=True)
+
     return cases
 
 
@@ -943,7 +997,7 @@ def write_markdown_report(
     skipped = sum(1 for o in outcomes if o.status == "SKIPPED")
 
     # Group per utility
-    by_util: dict[str, list[CaseOutcome]] = {u: [] for u in ALL_90}
+    by_util: dict[str, list[CaseOutcome]] = {u: [] for u in ALL_107}
     for o in outcomes:
         by_util.setdefault(o.util, []).append(o)
 
@@ -959,7 +1013,7 @@ def write_markdown_report(
     lines.append("")
     lines.append("| Metric | Count |")
     lines.append("| :--- | ---: |")
-    lines.append(f"| Total test cases (across 90 utilities) | {total} |")
+    lines.append(f"| Total test cases (across 107 utilities) | {total} |")
     lines.append(f"| Exact match (exit code + stdout + stderr + fs) | {exact} |")
     lines.append(f"| Functional match (stderr wording differs only) | {stderr_only} |")
     lines.append(f"| Functional differences (exit code / stdout / stderr presence / fs) | {diffs} |")
@@ -967,11 +1021,11 @@ def write_markdown_report(
     lines.append("")
 
     # Per-utility status table
-    lines.append("## Per-Utility Parity Matrix (90 / 90)")
+    lines.append("## Per-Utility Parity Matrix (107 / 107)")
     lines.append("")
     lines.append("| Utility | Status | Exact | Stderr Wording | Diffs | Skipped |")
     lines.append("| :--- | :--- | ---: | ---: | ---: | ---: |")
-    for u in ALL_90:
+    for u in ALL_107:
         u_outs = by_util.get(u, [])
         ue = sum(1 for o in u_outs if o.status == "EXACT")
         uw = sum(1 for o in u_outs if o.status == "STDERR_WORDING_DIFF")
@@ -1061,7 +1115,7 @@ def main():
 
     cases = build_all_cases()
     covered = {c.util for c in cases}
-    assert covered == set(ALL_90), f"Missing utilities in differential matrix: {set(ALL_90) - covered}"
+    assert covered == set(ALL_107), f"Missing utilities in differential matrix: {set(ALL_107) - covered}"
 
     gnu_ver = detect_gnu_version(args.gnu_bin_dir)
 
@@ -1087,7 +1141,7 @@ def main():
     print(
         f"GNU diff summary ({args.os_name}): "
         f"{exact} exact, {stderr_only} stderr-wording-diff, {diffs} functional-diff, {skipped} skipped "
-        f"(total {len(outcomes)} cases across 90 utilities)"
+        f"(total {len(outcomes)} cases across 107 utilities)"
     )
 
     if args.fail_on_diff and diffs > 0:

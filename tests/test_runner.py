@@ -42,16 +42,18 @@ from pathlib import Path
 if platform.system() != "Windows":
     import resource
 
-ALL_90 = [
-    "base64", "basename", "cat", "chcon", "chgrp", "chmod", "chown", "chroot", "cksum", "comm",
-    "cp", "csplit", "cut", "date", "dd", "df", "dirname", "du", "echo", "env",
-    "expand", "expr", "factor", "false", "fmt", "fold", "groups", "head", "hostid", "hostname",
-    "id", "install", "join", "kill", "link", "ln", "logname", "ls", "md5sum", "mkdir",
-    "mkfifo", "mknod", "mktemp", "mv", "nice", "nl", "nohup", "nproc", "numfmt", "od",
-    "paste", "pathchk", "pinky", "pr", "printenv", "printf", "ptx", "pwd", "readlink", "realpath",
-    "rm", "rmdir", "runcon", "seq", "shred", "shuf", "sleep", "sort", "split", "stat",
-    "sum", "tac", "tail", "tee", "timeout", "touch", "tr", "true", "truncate", "tsort",
-    "tty", "uname", "unexpand", "uniq", "unlink", "uptime", "wc", "who", "whoami", "yes",
+ALL_107 = [
+    "arch", "b2sum", "base32", "base64", "basename", "basenc", "cat", "chcon", "chgrp", "chmod",
+    "chown", "chroot", "cksum", "comm", "cp", "csplit", "cut", "date", "dd", "df",
+    "dir", "dircolors", "dirname", "du", "echo", "env", "expand", "expr", "factor", "false",
+    "fmt", "fold", "groups", "head", "hostid", "hostname", "id", "install", "join", "kill",
+    "link", "ln", "logname", "ls", "md5sum", "mkdir", "mkfifo", "mknod", "mktemp", "mv",
+    "nice", "nl", "nohup", "nproc", "numfmt", "od", "paste", "pathchk", "pinky", "pr",
+    "printenv", "printf", "ptx", "pwd", "readlink", "realpath", "rm", "rmdir", "runcon", "seq",
+    "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shred", "shuf", "sleep", "sort", "split",
+    "stat", "stdbuf", "stty", "sum", "sync", "tac", "tail", "tee", "test", "timeout",
+    "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand", "uniq", "unlink",
+    "uptime", "users", "vdir", "wc", "who", "whoami", "yes",
 ]
 
 SYSTEM = platform.system()
@@ -59,7 +61,7 @@ IS_WIN = SYSTEM == "Windows"
 IS_MAC = SYSTEM == "Darwin"
 
 # Utilities allowed to receive read-only executable paths from bin_dir as operands
-EXEC_WRAPPER_UTILS = {"env", "timeout", "nice", "nohup", "chroot", "runcon"}
+EXEC_WRAPPER_UTILS = {"env", "timeout", "nice", "nohup", "chroot", "runcon", "stdbuf"}
 # Utilities that never touch filesystem paths (pure text/math arguments like "/usr/bin/")
 PURE_STRING_UTILS = {"basename", "dirname", "echo", "printf", "expr", "pathchk", "sed", "tr", "seq", "factor", "yes"}
 
@@ -452,8 +454,8 @@ class SandboxedRunner:
         # 0. Active safety & sandbox escape proofs FIRST
         self.run_safety_proofs(canary_dir, canary_file, canary_hash)
 
-        # 1. Verify all 90 binaries exist and support --help / --version
-        for util in ALL_90:
+        # 1. Verify all 107 binaries exist and support --help / --version
+        for util in ALL_107:
             p = Path(self.exe(util))
             self.check(p.exists(), f"exists:{util}", f"missing binary {p}")
             if not p.exists():
@@ -734,6 +736,69 @@ class SandboxedRunner:
 
         r_ts = self.run("tsort", stdin_bytes=b"a b\nb c\nc d\n")
         self.check(norm(r_ts.stdout) == b"a\nb\nc\nd\n", "tsort", repr(r_ts.stdout))
+
+        # --- Batch 10: v2.0.0 GNU Coreutils 9.x Additions (17 new utilities + Unicode + Parallel Sort + Multicall) ---
+        # Cryptographic checksum utilities
+        self.check(self.run("sha1sum", stdin_bytes=b"abc").stdout.startswith(hashlib.sha1(b"abc").hexdigest().encode()), "sha1sum")
+        self.check(self.run("sha224sum", stdin_bytes=b"abc").stdout.startswith(hashlib.sha224(b"abc").hexdigest().encode()), "sha224sum")
+        self.check(self.run("sha256sum", stdin_bytes=b"abc").stdout.startswith(hashlib.sha256(b"abc").hexdigest().encode()), "sha256sum")
+        self.check(self.run("sha384sum", stdin_bytes=b"abc").stdout.startswith(hashlib.sha384(b"abc").hexdigest().encode()), "sha384sum")
+        self.check(self.run("sha512sum", stdin_bytes=b"abc").stdout.startswith(hashlib.sha512(b"abc").hexdigest().encode()), "sha512sum")
+        b2_exp = hashlib.blake2b(b"abc").hexdigest().encode()
+        self.check(self.run("b2sum", stdin_bytes=b"abc").stdout.startswith(b2_exp), "b2sum")
+        b2_128 = hashlib.blake2b(b"abc", digest_size=16).hexdigest().encode()
+        self.check(self.run("b2sum", ["-l", "128"], stdin_bytes=b"abc").stdout.startswith(b2_128), "b2sum:-l128")
+
+        # base32 & basenc
+        r_b32 = self.run("base32", stdin_bytes=b"foobar")
+        self.check(r_b32.returncode == 0 and r_b32.stdout.strip() == b"MZXW6YTBOI======", "base32:encode", repr(r_b32.stdout))
+        self.check(self.run("base32", ["-d"], stdin_bytes=r_b32.stdout).stdout == b"foobar", "base32:decode")
+        r_b16 = self.run("basenc", ["--base16"], stdin_bytes=b"Hi!")
+        self.check(r_b16.returncode == 0 and r_b16.stdout.strip() == b"486921", "basenc:base16", repr(r_b16.stdout))
+        self.check(self.run("basenc", ["--base16", "-d"], stdin_bytes=b"486921\n").stdout == b"Hi!", "basenc:base16-dec")
+        r_b2m = self.run("basenc", ["--base2msbf"], stdin_bytes=b"A")
+        self.check(r_b2m.returncode == 0 and r_b2m.stdout.strip() == b"01000001", "basenc:base2msbf", repr(r_b2m.stdout))
+        r_z85 = self.run("basenc", ["--z85"], stdin_bytes=b"\x86\x4f\xd2\x6f\xb5\x59\xf7\x5b")
+        self.check(r_z85.returncode == 0 and r_z85.stdout.strip() == b"HelloWorld", "basenc:z85", repr(r_z85.stdout))
+
+        # test (POSIX & GNU expression evaluator)
+        self.check(self.run("test", ["2", "-lt", "3"]).returncode == 0, "test:-lt-true")
+        self.check(self.run("test", ["5", "-lt", "3"]).returncode == 1, "test:-lt-false")
+        self.check(self.run("test", ["!", "-z", "hello", "-a", "foo", "=", "foo"]).returncode == 0, "test:compound")
+        self.check(self.run("test", ["-f", str(meta_f)]).returncode == 0, "test:-f")
+        self.check(self.run("test", ["-d", str(tmp)]).returncode == 0, "test:-d")
+        self.check(self.run("test", []).returncode == 1, "test:empty")
+
+        # arch, users, dir, vdir, dircolors, sync, stty, stdbuf
+        self.check(self.run("arch").returncode == 0 and len(self.run("arch").stdout.strip()) > 0, "arch")
+        self.check(self.run("users").returncode == 0, "users")
+        self.check(self.run("dir", [str(tmp)]).returncode == 0, "dir")
+        self.check(self.run("vdir", [str(tmp)]).returncode == 0, "vdir")
+        r_dc = self.run("dircolors", ["-b"])
+        self.check(r_dc.returncode == 0 and b"LS_COLORS=" in r_dc.stdout, "dircolors:-b")
+        self.check(self.run("sync", [str(meta_f)]).returncode == 0, "sync:file")
+        self.check(self.run("stty", ["-a"]).returncode in (0, 1), "stty:-a")
+        r_sb = self.run("stdbuf", ["-o0", self.exe("echo"), "buffered_ok"])
+        self.check(r_sb.returncode == 0 and b"buffered_ok" in r_sb.stdout, "stdbuf:-o0")
+
+        # Unicode display width (wc -L & fold -w) and parallel sort (--parallel=4)
+        self.check(self.run("wc", ["-L"], stdin_bytes="中文\n".encode("utf-8")).stdout.strip() == b"4", "wc:-L-cjk")
+        self.check(self.run("wc", ["-L"], stdin_bytes="şğüöç\n".encode("utf-8")).stdout.strip() == b"5", "wc:-L-turkish")
+        r_fold_u = self.run("fold", ["-w", "4"], stdin_bytes="中文ab\n".encode("utf-8"))
+        self.check(norm(r_fold_u.stdout) == "中文\nab\n".encode("utf-8"), "fold:utf8-wide", repr(r_fold_u.stdout))
+        big_unsorted = "".join(f"{(9999 - i):04d}\n" for i in range(10000)).encode()
+        r_psort = self.run("sort", ["--parallel=4"], stdin_bytes=big_unsorted)
+        self.check(r_psort.returncode == 0 and r_psort.stdout.startswith(b"0000\n0001\n") and r_psort.stdout.endswith(b"9998\n9999\n"), "sort:--parallel=4")
+
+        # Multicall binary check (if built with -DCOREUTILS_MULTICALL=ON)
+        mc_path = self.bin_dir / ("coreutils.exe" if IS_WIN else "coreutils")
+        if mc_path.exists():
+            r_mc_list = self.run("coreutils", ["--list"])
+            self.check(r_mc_list.returncode == 0 and len(r_mc_list.stdout.splitlines()) >= 107, "multicall:--list")
+            r_mc_sha = self.run("coreutils", ["sha256sum"], stdin_bytes=b"abc")
+            self.check(r_mc_sha.returncode == 0 and r_mc_sha.stdout.startswith(hashlib.sha256(b"abc").hexdigest().encode()), "multicall:sha256sum")
+            r_mc_br = self.run("coreutils", ["[", "2", "-lt", "3", "]"])
+            self.check(r_mc_br.returncode == 0, "multicall:bracket-test")
 
         # --- Strict stderr / stdout / exit-code contract verification ---
         for util, err_args, expected_rc in [

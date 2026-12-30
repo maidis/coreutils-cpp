@@ -283,6 +283,26 @@ std::expected<void, std::string> stream_copy_file(const std::filesystem::path& s
                                                   const Config& cfg,
                                                   bool dst_existed,
                                                   std::vector<std::byte>& buf) {
+    // Zero-copy OS fast path for regular files:
+    //   macOS APFS clonefile() / Linux copy_file_range() / Windows CopyFileExW()
+    if (src_st.is_reg()) {
+        auto fast = coreutils::platform::fast_copy_file(src, dst, true);
+        if (!fast && cfg.force && dst_existed) {
+            if (auto rem = remove_existing_dest(dst); rem) {
+                dst_existed = false;
+                fast = coreutils::platform::fast_copy_file(src, dst, true);
+            }
+        }
+        if (fast) {
+            if (!dst_existed && !cfg.preserve_mode) {
+                const std::uint32_t umask_val = coreutils::platform::get_umask();
+                (void)coreutils::platform::set_permissions(dst, (src_st.mode & 0777U) & ~umask_val, true);
+            }
+            apply_preserved_attrs(dst, src_st, cfg, false);
+            return {};
+        }
+    }
+
     auto in = coreutils::io::open_input(src.string(), true);
     if (!in) {
         return std::unexpected(std::format("cannot open '{}' for reading: {}", src.string(), in.error()));

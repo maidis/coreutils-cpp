@@ -2,61 +2,88 @@
 
 [The GNU Core Utilities](https://www.gnu.org/software/coreutils/) are the basic file, shell, and text manipulation utilities of the GNU operating system. [Mirror of coreutils' repository](https://github.com/coreutils/coreutils).
 
-**coreutils-cpp** is a complete, cross-platform reimplementation of all **90 GNU Core Utilities** in **Modern C++26** targeting **Linux**, **macOS**, and **Windows** — written with drop-in GNU/POSIX compatibility, high performance, zero mandatory third-party dependencies (optional header-only `Boost.Multiprecision`), and educational clarity.
+**coreutils-cpp** is a complete, cross-platform reimplementation of all **107 GNU Core Utilities 9.x** in **Modern C++26** targeting **Linux**, **macOS**, and **Windows** — written with drop-in GNU/POSIX compatibility, high performance, zero mandatory third-party dependencies (optional header-only `Boost.Multiprecision`), and educational clarity.
+
+> Read the companion educational reference: **[Modern C++26 & Systems Programming Guide](docs/CPP26_GUIDE.md)**
 
 ---
 
 ## Highlights & Educational Architecture
 
-* **Modern C++26 throughout:** `std::print` / `std::println`, `std::expected`, `std::format`, `std::ranges`, `std::span`, `std::string_view`, `std::from_chars`, `std::filesystem`, `std::chrono`, `std::bit` (`std::rotl`), `consteval`/`constexpr` lookup tables.
+* **Modern C++26 throughout:** `std::print` / `std::println`, `std::expected`, `std::format`, `std::ranges`, `std::span`, `std::string_view`, `std::from_chars`, `std::filesystem`, `std::chrono`, `std::bit` (`std::rotl` / `std::rotr`), `std::jthread`, concepts & `if constexpr`, and `constexpr` lookup tables.
 * **Clean modular shared core (`include/coreutils/` + `src/coreutils/`):**
   * `args.hpp` — GNU `getopt_long`-compatible CLI option parser (short clusters `-la`, `-n5`, `--long=val`, unambiguous abbreviations, optional args, `--`, `POSIXLY_CORRECT` / stop-at-first-operand).
   * `io.hpp` — 64 KiB buffered binary/text streaming I/O, Windows `_setmode(..., _O_BINARY)` handling, RAII `UniqueFile`, record reading (`\n` / `\0`).
-  * `parse.hpp` — Strict `std::from_chars` numeric parsing, GNU size suffixes (`K`/`KiB`/`kB`..`E`), floating-point durations (`s`/`m`/`h`/`d`), full octal & symbolic `chmod` mode evaluation (`u+rwx,go-w,a=rX`), flexible date parsing (`@epoch`, ISO-8601, relative), escape sequence decoding.
-  * `platform.hpp` — Cross-platform POSIX / Win32 abstraction layer for `stat`/`lstat`, permissions, timestamps, users/groups, signals, process execution & timeouts, filesystem mounts (`df`), `uname`, `uptime`, login sessions (`who`/`pinky`), symlinks/hardlinks, FIFOs/device nodes, and native Linux SELinux xattrs.
+  * `parse.hpp` — Strict `std::from_chars` numeric parsing, GNU size suffixes (`K`/`KiB`/`kB`..`E`), floating-point durations (`s`/`m`/`h`/`d`), full octal & symbolic `chmod` mode evaluation (`u+rwx,go-w,a=rX`), `<chrono>` date parsing (`@epoch`, ISO-8601, RFC 2822), escape sequence decoding.
+  * `platform.hpp` (`platform_common.cpp` + `platform_posix.cpp` + `platform_win32.cpp`) — Cleanly separated POSIX / Win32 HAL for `stat`/`lstat`, permissions, ownership, timestamps, signals, process execution & timeouts, `df` mounts, `uname`, `uptime`, login sessions, links/FIFOs/nodes, Linux SELinux xattrs, **OS zero-copy `fast_copy_file`** (`clonefile` on macOS APFS, `copy_file_range` on Linux, `CopyFileExW` on Windows), `sync`, and `COREUTILS_TEST_SANDBOX=1` failsafes.
+  * `unicode.hpp` — UTF-8 decoder and East Asian Wide / Fullwidth / Emoji / Combining-Mark display width (`wc -L`, `fold -w`).
+  * `hash.hpp` & `digest_cli.hpp` — Pure C++26 MD5 (RFC 1321), SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 (FIPS 180-4), BLAKE2b (RFC 7693), POSIX CRC-32 (`cksum`), and BSD/SysV `sum`.
   * `human.hpp` — GNU human-readable binary/SI size formatting (`ls`, `df`, `du`, `numfmt`).
-  * `hash.hpp` — Pure C++26 incremental RFC 1321 MD5, compile-time table POSIX CRC-32 (`cksum`), BSD 16-bit and SysV 16-bit checksums (`sum`).
-  * `bigint.hpp` — Arbitrary-precision integer (`Boost.Multiprecision` when installed, with a self-contained pure C++26 fallback) powering `factor` (deterministic Miller-Rabin + Brent's Pollard's rho) and `expr`.
-* **Cross-platform Windows, Linux & macOS:** Every one of the 90 utilities compiles and runs cleanly on Linux (GCC/Clang), macOS (Apple Clang/GCC), and Windows (MSVC). Kernel-specific Linux/POSIX facilities (`chcon`, `runcon`, `chroot`, `mkfifo`, `mknod`) use native kernel APIs where available and provide clean, predictable diagnostics on platforms without those kernel features.
+  * `bigint.hpp` — Arbitrary-precision integer (`Boost.Multiprecision` when installed, with a self-contained pure C++26 fallback) powering `factor`, `expr`, and `test`.
+* **Standalone OR Single Multicall Binary:** Build all 107 standalone executables, a single BusyBox/uutils-style `coreutils` multicall binary (`-DCOREUTILS_MULTICALL=ON`), or both.
+* **Performance:** OS zero-copy `cp`, multi-threaded `sort --parallel=N` with `LC_COLLATE` support, 64 KiB streaming buffers, and an automated benchmark suite (`benchmarks/bench.py`).
+* **Defense-in-Depth Testing & Quality:** 6-layer sandboxed CTest suite, automated GNU Coreutils differential reports on Linux/macOS/Windows (`reports/gnu-diff-*.md`), ASan + UBSan CI job, and Clang LibFuzzer targets (`tests/fuzz/`).
 
 ---
 
-## Building & Testing
+## Building, Testing & Packaging
 
 ### Requirements
 * **CMake** ≥ 3.25
 * A **C++26-capable compiler**: Apple Clang 21+, LLVM Clang 20+, GCC 15/16+, or MSVC 19.40+
 * *(Optional)* **Boost** (header-only `Boost.Multiprecision`; builds with zero external dependencies when omitted)
-* *(Optional)* **Python 3.8+** for the 90-utility integration test runner
+* *(Optional)* **Python 3.10+** for sandboxed integration tests, GNU diff reports, benchmarks, and man/completion generation
 
-### Build & Run Tests
+### Standard & Multicall Build
 
 ```bash
-# Configure and build all 90 utilities + unit tests
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+# Build all 107 standalone utilities + single multicall 'coreutils' binary
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_MULTICALL=ON
+cmake --build build --parallel 4
 
-# Run unit tests and the 90-utility integration suite
+# Run unit tests, 107-utility sandboxed integration tests, and GNU diff suite
 ctest --test-dir build --output-on-failure
+
+# Use the multicall binary directly or via symlinks
+./build/bin/coreutils --list
+./build/bin/coreutils sha256sum README.md
+./build/bin/coreutils [ 2 -lt 3 ] && echo "true"
 ```
 
-To build in **zero-dependency pure C++26 mode** (without Boost):
+### Pure C++26 (Zero Dependencies), Sanitizers, Fuzzers, Benchmarks & Man Pages
 
 ```bash
+# Zero-dependency mode (without Boost)
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
-cmake --build build --parallel
-```
+cmake --build build --parallel 4
 
-Built executables are placed in `build/bin/`.
+# AddressSanitizer + UndefinedBehaviorSanitizer build
+cmake -S . -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOREUTILS_ENABLE_SANITIZERS=ON
+cmake --build build-san --parallel 4 && ctest --test-dir build-san -R "unit|integration"
+
+# Clang LibFuzzer targets (fuzz_args, fuzz_parse, fuzz_hash)
+cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DCOREUTILS_BUILD_FUZZERS=ON -DCOREUTILS_BUILD_STANDALONE=OFF
+cmake --build build-fuzz --parallel 4
+
+# Run benchmark suite vs system/GNU coreutils
+python3 benchmarks/bench.py --bin-dir build/bin
+
+# Generate man(1) pages + bash/zsh/fish shell completions
+python3 scripts/gen_manpages.py --bin-dir build/bin --out-dir build/share
+```
 
 ---
 
-## Utilities Matrix (90 / 90 Implemented)
+## Utilities Matrix (107 / 107 GNU Coreutils 9.x Implemented)
 
 | Utility | Definition | Completeness | Purity |
 | ------- | ---------- | ------------ | ------ |
+| [arch](arch/arch.cpp) | Prints machine hardware name (same as `uname -m`) | Full | POSIX & Win32 |
+| [b2sum](b2sum/b2sum.cpp) | Computes and checks BLAKE2b message digests | Full (`-l/--length`, `-b`, `-t`, `-c`, `--tag`, `-z`, `--strict`, `-w`) | Pure C++26 |
+| [base32](base32/base32.cpp) | Encodes/decodes data using RFC 4648 base32 | Full (`-d`, `-i`, `-w`) | Pure C++26 |
 | [base64](base64/base64.cpp) | Encodes/decodes binary data using RFC 4648 base64 | Full (`-d`, `-i`, `-w`) | Pure C++26 |
 | [basename](basename/basename.cpp) | Strips directory and suffix from filenames | Full (`-a`, `-s`, `-z`) | Pure C++26 |
+| [basenc](basenc/basenc.cpp) | Encodes/decodes data in 8 encodings (base64/url, base32/hex, base16, base2msbf/lsbf, z85) | Full (`--base*`, `--z85`, `-d`, `-i`, `-w`) | Pure C++26 |
 | [cat](cat/cat.cpp) | Concatenates files and prints on standard output | Full (`-A`, `-b`, `-e`, `-E`, `-n`, `-s`, `-t`, `-T`, `-u`, `-v`) | Pure C++26 |
 | [chcon](chcon/chcon.cpp) | Changes file SELinux security context | Full (`-h`, `-R`, `-H/-L/-P`, `-v`, `--reference`, `-u/-r/-t/-l`) | Native Linux xattr / Cross-platform |
 | [chgrp](chgrp/chgrp.cpp) | Changes file group ownership | Full (`-R`, `-h`, `-H/-L/-P`, `-c`, `-f`, `-v`, `--reference`) | POSIX / Cross-platform |
@@ -65,12 +92,14 @@ Built executables are placed in `build/bin/`.
 | [chroot](chroot/chroot.cpp) | Runs command or interactive shell with special root directory | Full (`--userspec`, `--groups`, `--skip-chdir`) | POSIX / Cross-platform |
 | [cksum](cksum/cksum.cpp) | Prints POSIX CRC-32 checksum and byte counts | Full (POSIX CRC-32, `-a`, `--raw`, `--tag`, `--untagged`) | Pure C++26 |
 | [comm](comm/comm.cpp) | Compares two sorted files line by line | Full (`-1`, `-2`, `-3`, `--check-order`, `--output-delimiter`, `--total`, `-z`) | Pure C++26 |
-| [cp](cp/cp.cpp) | Copies files and directories | Full (`-a`, `-r/-R`, `-f`, `-i`, `-n`, `-u`, `-v`, `-p`, `-d/-P/-L`, `-l`, `-s`, `-t/-T`, `--parents`) | C++26 + Platform |
+| [cp](cp/cp.cpp) | Copies files and directories (OS zero-copy fast path) | Full (`-a`, `-r/-R`, `-f`, `-i`, `-n`, `-u`, `-v`, `-p`, `-d/-P/-L`, `-l`, `-s`, `-t/-T`, `--parents`) | C++26 + Platform |
 | [csplit](csplit/csplit.cpp) | Splits a file into sections determined by context lines | Full (`-b`, `-f`, `-k`, `-n`, `-s/-q`, `-z`, regex/offset/repeat patterns) | Pure C++26 |
 | [cut](cut/cut.cpp) | Removes sections from each line of files | Full (`-b`, `-c`, `-d`, `-f`, `-s`, `--complement`, `--output-delimiter`, `-z`) | Pure C++26 |
 | [date](date/date.cpp) | Prints or sets system date and time | Full (`-d`, `-f`, `-I`, `-R`, `--rfc-3339`, `-r`, `-u`, `+FORMAT` incl. `%N`, `%s`, `%:z`) | C++26 + Platform |
 | [dd](dd/dd.cpp) | Converts and copies a file | Full (`if/of/ibs/obs/bs/cbs/skip/seek/count/conv/iflag/oflag/status`) | C++26 + Platform |
 | [df](df/df.cpp) | Reports file system space usage | Full (`-a`, `-B`, `-h`, `-H`, `-i`, `-k`, `-l`, `-P`, `-T`, `-t`, `-x`, `--total`, `--output`) | POSIX & Win32 |
+| [dir](dir/dir.cpp) | Lists directory contents in multi-column format (`ls -C -b`) | Full | C++26 + Platform |
+| [dircolors](dircolors/dircolors.cpp) | Color setup for `ls` (`LS_COLORS`) | Full (`-b/--sh`, `-c/--csh`, `-p/--print-database`, custom file) | Pure C++26 |
 | [dirname](dirname/dirname.cpp) | Strips last component from file name | Full (`-z`, multi-operand, POSIX root/`..` semantics) | Pure C++26 |
 | [du](du/du.cpp) | Estimates file space usage (hard-link deduplicated) | Full (`-a`, `-b`, `-B`, `-c`, `-d`, `-h`, `--si`, `-k`, `-m`, `-L`, `-s`, `-S`, `-x`, `-0`, `--apparent-size`) | C++26 + Platform |
 | [echo](echo/echo.cpp) | Displays a line of text | Full (`-n`, `-e`, `-E`, backslash/octal/hex escapes) | Pure C++26 |
@@ -80,7 +109,7 @@ Built executables are placed in `build/bin/`.
 | [factor](factor/factor.cpp) | Prints prime factors of integers (arbitrary precision) | Full (`-h/--exponents`, Miller-Rabin + Brent's Pollard's rho, stdin & CLI) | C++26 (+ optional Boost) |
 | [false](false/false.cpp) | Does nothing, unsuccessfully (always exits 1) | Full (`--help`, `--version`, exit 1) | Pure C++26 |
 | [fmt](fmt/fmt.cpp) | Simple optimal text formatter (Knuth-Plass DP) | Full (`-c`, `-p`, `-s`, `-t`, `-u`, `-w`, `-g`) | Pure C++26 |
-| [fold](fold/fold.cpp) | Wraps each input line to fit in specified width | Full (`-b`, `-s`, `-w`, tab/BS/CR column tracking) | Pure C++26 |
+| [fold](fold/fold.cpp) | Wraps each input line to fit in specified width (UTF-8 aware) | Full (`-b`, `-s`, `-w`, Unicode display width + tab/BS/CR tracking) | Pure C++26 |
 | [groups](groups/groups.cpp) | Prints the groups a user is in | Full (current process & specified usernames) | POSIX & Win32 |
 | [head](head/head.cpp) | Outputs the first part of files | Full (`-c [-]NUM`, `-n [-]NUM`, `-q`, `-v`, `-z`, obsolete `-NUM`) | Pure C++26 |
 | [hostid](hostid/hostid.cpp) | Prints numeric identifier for the current host | Full (8-hex-digit output) | POSIX & Win32 |
@@ -119,16 +148,25 @@ Built executables are placed in `build/bin/`.
 | [rmdir](rmdir/rmdir.cpp) | Removes empty directories | Full (`-p`, `--ignore-fail-on-non-empty`, `-v`) | C++26 + Platform |
 | [runcon](runcon/runcon.cpp) | Runs command with specified SELinux security context | Full (`-c`, `-t`, `-u`, `-r`, `-l`, print current context) | Native Linux / Cross-platform |
 | [seq](seq/seq.cpp) | Prints a sequence of numbers | Full (`-f`, `-s`, `-w`, exact integer & float precision inference) | Pure C++26 |
+| [sha1sum](sha1sum/sha1sum.cpp) | Computes and checks SHA-1 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
+| [sha224sum](sha224sum/sha224sum.cpp) | Computes and checks SHA-224 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
+| [sha256sum](sha256sum/sha256sum.cpp) | Computes and checks SHA-256 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
+| [sha384sum](sha384sum/sha384sum.cpp) | Computes and checks SHA-384 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
+| [sha512sum](sha512sum/sha512sum.cpp) | Computes and checks SHA-512 message digests | Full (`-b`, `-t`, `-c`, `--tag`, `-z`, `--ignore-missing`, `--quiet`, `--status`, `--strict`, `-w`) | Pure C++26 |
 | [shred](shred/shred.cpp) | Overwrites a file to hide its contents, and optionally deletes it | Full (`-f`, `-n`, `-s`, `-u`, `-v`, `-x`, `-z`, fsync + obfuscated rename) | C++26 + Platform |
 | [shuf](shuf/shuf.cpp) | Generates random permutations | Full (`-e`, `-i`, `-n`, `-o`, `--random-source`, `-r`, `-z`) | Pure C++26 |
 | [sleep](sleep/sleep.cpp) | Delays for a specified amount of time | Full (multi-arg sum, float + `inf`, `s`/`m`/`h`/`d`) | Pure C++26 |
-| [sort](sort/sort.cpp) | Sorts lines of text files | Full (`-b`, `-d`, `-f`, `-g`, `-h`, `-i`, `-M`, `-n`, `-R`, `-r`, `-V`, `-c/-C`, `-k`, `-m`, `-o`, `-s`, `-t`, `-u`, `-z`, `-S`, `-T`) | Pure C++26 |
+| [sort](sort/sort.cpp) | Sorts lines of text files (`--parallel=N`, `LC_COLLATE`) | Full (`-b`, `-d`, `-f`, `-g`, `-h`, `-i`, `-M`, `-n`, `-R`, `-r`, `-V`, `-c/-C`, `-k`, `-m`, `-o`, `--parallel`, `-s`, `-t`, `-u`, `-z`, `-S`, `-T`) | Pure C++26 |
 | [split](split/split.cpp) | Splits a file into pieces | Full (`-a`, `-b`, `-C`, `-d`, `-x`, `-l`, `-n`, `-e`, `--additional-suffix`, `-t`, `--verbose`) | Pure C++26 |
 | [stat](stat/stat.cpp) | Displays file or file system status | Full (`-L`, `-f`, `-c`, `--printf`, `-t`, all GNU `%` directives) | POSIX & Win32 |
+| [stdbuf](stdbuf/stdbuf.cpp) | Runs COMMAND with modified buffering operations for stdio | Full (`-i/--input`, `-o/--output`, `-e/--error`) | POSIX & Win32 |
+| [stty](stty/stty.cpp) | Changes and prints terminal line settings | Full (`-a`, `-g`, `-F`, `size`, `speed`, `sane`, `raw`/`cooked`, `echo`, `icanon`, etc.) | POSIX / Cross-platform |
 | [sum](sum/sum.cpp) | Checksums and counts the blocks in a file | Full (`-r` BSD 16-bit, `-s/--sysv` SysV 16-bit) | Pure C++26 |
+| [sync](sync/sync.cpp) | Synchronizes cached writes to persistent storage | Full (`-d/--data`, `-f/--file-system`, per-file & global sync) | POSIX & Win32 |
 | [tac](tac/tac.cpp) | Concatenates and prints files in reverse | Full (`-b`, `-r`, `-s`) | Pure C++26 |
 | [tail](tail/tail.cpp) | Outputs the last part of files | Full (`-c [+]NUM`, `-n [+]NUM`, `-f`, `-F`, `-s`, `-q`, `-v`, `-z`, `-NUM`) | Pure C++26 |
 | [tee](tee/tee.cpp) | Reads from stdin and writes to stdout and files | Full (`-a`, `-i`, `-p`, 64 KiB buffered streaming) | Pure C++26 |
+| [test](test/test.cpp) | Checks file types and compares values (also `[` in multicall) | Full (all POSIX/GNU file, string, BigInt, `-a`/`-o`/`!`/`()` operators) | C++26 + Platform |
 | [timeout](timeout/timeout.cpp) | Runs a command with a time limit | Full (`--preserve-status`, `--foreground`, `-k`, `-s`, `-v`, exit 124-127) | POSIX & Win32 |
 | [touch](touch/touch.cpp) | Changes file timestamps | Full (`-a`, `-m`, `-c`, `-d`, `-r`, `-t`, `-h`) | POSIX & Win32 |
 | [tr](tr/tr.cpp) | Translates or deletes characters | Full (`-c/-C`, `-d`, `-s`, `-t`, ranges, `[:class:]`, `[c*n]`, `[=c=]`, escapes) | Pure C++26 |
@@ -141,7 +179,9 @@ Built executables are placed in `build/bin/`.
 | [uniq](uniq/uniq.cpp) | Reports or omits repeated lines | Full (`-c`, `-d`, `-D`, `-f`, `-i`, `-s`, `-u`, `-w`, `-z`, `--group`) | Pure C++26 |
 | [unlink](unlink/unlink.cpp) | Calls unlink function to remove a specified file | Full (strict single-file non-directory removal) | C++26 + Platform |
 | [uptime](uptime/uptime.cpp) | Tells how long the system has been running | Full (GNU default format, `-p/--pretty`, `-s/--since`) | POSIX & Win32 |
-| [wc](wc/wc.cpp) | Prints newline, word, and byte counts | Full (`-c`, `-m` UTF-8, `-l`, `-L`, `-w`, `--files0-from`, `--total`) | Pure C++26 |
+| [users](users/users.cpp) | Prints the user names of users currently logged in | Full (sorted login session usernames) | POSIX & Win32 |
+| [vdir](vdir/vdir.cpp) | Verbosely lists directory contents (`ls -l -b`) | Full | C++26 + Platform |
+| [wc](wc/wc.cpp) | Prints newline, word, and byte counts (Unicode display width) | Full (`-c`, `-m` UTF-8, `-l`, `-L`, `-w`, `--files0-from`, `--total`) | Pure C++26 |
 | [who](who/who.cpp) | Shows who is logged on | Full (`-a`, `-b`, `-d`, `-H`, `-l`, `-m`, `-p`, `-q`, `-r`, `-s`, `-T/-w`, `-u`, `who am i`) | POSIX & Win32 |
 | [whoami](whoami/whoami.cpp) | Prints effective user name | Full | POSIX & Win32 |
 | [yes](yes/yes.cpp) | Outputs a string repeatedly until killed | Full (64 KiB pre-filled page buffer, clean pipe close) | Pure C++26 |

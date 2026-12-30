@@ -5,9 +5,12 @@
 #include "coreutils/human.hpp"
 #include "coreutils/parse.hpp"
 #include "coreutils/platform.hpp"
+#include "coreutils/unicode.hpp"
 
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <print>
 #include <span>
 #include <string>
@@ -153,6 +156,67 @@ void test_hash() {
         CHECK(bsd.blocks_1024() == 1ULL);
         CHECK(sysv.checksum() == static_cast<std::uint16_t>('h' + 'e' + 'l' + 'l' + 'o' + '\n'));
     }
+
+    // FIPS 180-4 SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 & RFC 7693 BLAKE2b
+    auto bytes_of = [](std::string_view s) {
+        return std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(s.data()), s.size());
+    };
+    {
+        Sha1 s1;
+        s1.update(bytes_of("abc"));
+        CHECK(s1.finalize_hex() == "a9993e364706816aba3e25717850c26c9cd0d89d");
+
+        Sha256 s224(true);
+        s224.update(bytes_of("abc"));
+        CHECK(s224.finalize_hex() == "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+
+        Sha256 s256(false);
+        s256.update(bytes_of("abc"));
+        CHECK(s256.finalize_hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+        Sha512 s384(true);
+        s384.update(bytes_of("abc"));
+        CHECK(s384.finalize_hex() ==
+              "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+
+        Sha512 s512(false);
+        s512.update(bytes_of("abc"));
+        CHECK(s512.finalize_hex() ==
+              "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+              "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+
+        Blake2b b2_empty(64);
+        CHECK(b2_empty.finalize_hex() ==
+              "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419"
+              "d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce");
+
+        Blake2b b2_abc(64);
+        b2_abc.update(bytes_of("abc"));
+        CHECK(b2_abc.finalize_hex() ==
+              "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1"
+              "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+
+        Blake2b b2_16(16);
+        b2_16.update(bytes_of("abc"));
+        CHECK(b2_16.finalize_hex().size() == 32);
+    }
+}
+
+void test_unicode() {
+    using namespace coreutils::unicode;
+    CHECK(utf8_char_count("hello") == 5);
+    CHECK(utf8_display_width("hello") == 5);
+    // Turkish UTF-8 characters (multi-byte, narrow display width = 1 each)
+    CHECK(utf8_char_count("şğüöçıİ") == 7);
+    CHECK(utf8_display_width("şğüöçıİ") == 7);
+    // Combining acute accent (e + U+0301 -> 2 codepoints, width 1)
+    CHECK(utf8_char_count("e\xCC\x81") == 2);
+    CHECK(utf8_display_width("e\xCC\x81") == 1);
+    // East Asian Wide CJK characters (2 columns each)
+    CHECK(utf8_char_count("\xE4\xB8\xAD\xE6\x96\x87") == 2);
+    CHECK(utf8_display_width("\xE4\xB8\xAD\xE6\x96\x87") == 4);
+    // Emoji (2 columns)
+    CHECK(codepoint_width(U'\U0001F680') == 2);
 }
 
 void test_human_and_bigint() {
@@ -195,6 +259,7 @@ int main() {
     test_args();
     test_parse();
     test_hash();
+    test_unicode();
     test_human_and_bigint();
     test_platform();
 

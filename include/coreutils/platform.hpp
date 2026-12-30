@@ -236,4 +236,16 @@ run_with_timeout(const std::vector<std::string>& argv,
 /// Truncate a file to exact byte size.
 [[nodiscard]] std::expected<void, std::string> truncate_file(const std::filesystem::path& path, std::uint64_t size);
 
+/// Fast OS-accelerated regular file copy (macOS clonefile, Linux copy_file_range, Windows CopyFileExW,
+/// with clean 64 KiB buffered fallback).
+[[nodiscard]] std::expected<void, std::string>
+fast_copy_file(const std::filesystem::path& src, const std::filesystem::path& dst, bool overwrite = true);
+
+/// Flush all kernel filesystem buffers (sync(2) on POSIX; no-op success on Windows).
+void sync_filesystems() noexcept;
+
+/// Flush a single file descriptor / file data (fsync / fdatasync / syncfs / FlushFileBuffers).
+[[nodiscard]] std::expected<void, std::string>
+sync_path(const std::filesystem::path& path, bool data_only = false, bool file_system = false);
+
 } // namespace coreutils::platform

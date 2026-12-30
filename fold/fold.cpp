@@ -19,6 +19,7 @@
 #include "coreutils/args.hpp"
 #include "coreutils/io.hpp"
 #include "coreutils/parse.hpp"
+#include "coreutils/unicode.hpp"
 #include "coreutils/version.hpp"
 
 #include <array>
@@ -54,29 +55,33 @@ void print_help(std::string_view prog) {
     std::println("      --version       output version information and exit");
 }
 
-[[nodiscard]] constexpr std::uint64_t
-adjust_column(std::uint64_t col, char c, bool count_bytes) noexcept {
+[[nodiscard]] std::uint64_t
+adjust_column_cp(std::uint64_t col, char32_t cp, std::size_t byte_len, bool count_bytes) noexcept {
     if (count_bytes) {
-        return col + 1;
+        return col + byte_len;
     }
-    if (c == '\b') {
+    if (cp == U'\b') {
         return col > 0 ? col - 1 : 0;
     }
-    if (c == '\r') {
+    if (cp == U'\r') {
         return 0;
     }
-    if (c == '\t') {
+    if (cp == U'\t') {
         return col + (8 - (col % 8));
     }
-    return col + 1;
+    const int w = coreutils::unicode::codepoint_width(cp);
+    return col + static_cast<std::uint64_t>(w > 0 ? w : (w < 0 ? 1 : 0));
 }
 
-[[nodiscard]] constexpr std::uint64_t
+[[nodiscard]] std::uint64_t
 measure_columns(std::string_view s, bool count_bytes) noexcept {
     if (count_bytes) return s.size();
     std::uint64_t col = 0;
-    for (char c : s) {
-        col = adjust_column(col, c, false);
+    std::size_t pos = 0;
+    while (pos < s.size()) {
+        const std::size_t prev = pos;
+        const char32_t cp = coreutils::unicode::decode_utf8_next(s, pos);
+        col = adjust_column_cp(col, cp, pos - prev, false);
     }
     return col;
 }
@@ -109,13 +114,11 @@ measure_columns(std::string_view s, bool count_bytes) noexcept {
     auto fp = coreutils::io::open_input(path, true);
     if (!fp) return std::unexpected(fp.error());
 
-    std::array<char, coreutils::io::kBufferSize> in_buf{};
+    std::string record;
     std::string line_buf;
     line_buf.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(opts.width * 2, 4096)));
     std::string out_buf;
     out_buf.reserve(coreutils::io::kBufferSize + 256);
-
-    std::uint64_t col = 0;
 
     auto flush_out = [&]() -> std::expected<void, std::string> {
         if (out_buf.size() >= coreutils::io::kBufferSize) {
@@ -128,30 +131,40 @@ measure_columns(std::string_view s, bool count_bytes) noexcept {
     };
 
     while (true) {
-        const std::size_t n = std::fread(in_buf.data(), 1, in_buf.size(), fp->get());
-        for (std::size_t i = 0; i < n; ++i) {
-            const char c = in_buf[i];
-            if (c == '\n') {
-                out_buf.append(line_buf);
-                out_buf.push_back('\n');
-                line_buf.clear();
-                col = 0;
-                if (auto w = flush_out(); !w) return w;
-                continue;
-            }
+        auto has = coreutils::io::read_record(fp->get(), record, '\n');
+        if (!has) {
+            return std::unexpected(std::format("{}: {}", path, has.error()));
+        }
+        if (!*has) break;
 
-            // Re-evaluate after potential break(s)
+        const bool has_nl = !record.empty() && record.back() == '\n';
+        const std::string_view text = has_nl ? std::string_view(record).substr(0, record.size() - 1)
+                                             : std::string_view(record);
+
+        line_buf.clear();
+        std::uint64_t col = 0;
+        std::size_t pos = 0;
+        while (pos < text.size()) {
+            const std::size_t prev = pos;
+            char32_t cp = 0;
+            if (opts.count_bytes) {
+                cp = static_cast<unsigned char>(text[pos++]);
+            } else {
+                cp = coreutils::unicode::decode_utf8_next(text, pos);
+            }
+            const std::string_view grapheme = text.substr(prev, pos - prev);
+
             while (true) {
-                const std::uint64_t next_col = adjust_column(col, c, opts.count_bytes);
+                const std::uint64_t next_col = adjust_column_cp(col, cp, grapheme.size(), opts.count_bytes);
                 if (next_col <= opts.width) {
-                    line_buf.push_back(c);
+                    line_buf.append(grapheme);
                     col = next_col;
                     break;
                 }
 
-                // Overflow: if current line is empty (e.g., tab wider than width), accept the char
+                // Overflow: if current line is empty (e.g., tab or wide char wider than width), accept it
                 if (line_buf.empty()) {
-                    line_buf.push_back(c);
+                    line_buf.append(grapheme);
                     col = next_col;
                     break;
                 }
@@ -171,11 +184,11 @@ measure_columns(std::string_view s, bool count_bytes) noexcept {
                         line_buf.erase(0, split_pos + 1);
                         col = measure_columns(line_buf, opts.count_bytes);
                         if (auto w = flush_out(); !w) return w;
-                        continue; // Re-test `c` against remaining carry-over segment
+                        continue;
                     }
                 }
 
-                // Hard break before `c`
+                // Hard break before current character
                 out_buf.append(line_buf);
                 out_buf.push_back('\n');
                 line_buf.clear();
@@ -184,17 +197,11 @@ measure_columns(std::string_view s, bool count_bytes) noexcept {
             }
         }
 
-        if (n < in_buf.size()) {
-            if (std::ferror(fp->get())) {
-                return std::unexpected(std::format("{}: {}", path, coreutils::io::errno_message(errno)));
-            }
-            break;
-        }
+        out_buf.append(line_buf);
+        if (has_nl) out_buf.push_back('\n');
+        if (auto w = flush_out(); !w) return w;
     }
 
-    if (!line_buf.empty()) {
-        out_buf.append(line_buf);
-    }
     if (!out_buf.empty()) {
         if (auto w = coreutils::io::write_all(stdout, out_buf); !w) {
             return std::unexpected(std::format("write error: {}", w.error()));

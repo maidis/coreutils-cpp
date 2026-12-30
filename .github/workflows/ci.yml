@@ -60,12 +60,12 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
           else
-            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON
           fi
 
-      - name: Build all 90 utilities & unit tests
+      - name: Build all 107 utilities, multicall binary & unit tests
         id: build
         shell: bash
         run: cmake --build build --config Release --parallel 4
@@ -103,6 +103,33 @@ jobs:
           name: gnu-diff-${{ matrix.os_slug }}
           path: reports/gnu-diff-${{ matrix.os_slug }}.md
           if-no-files-found: warn
+
+  sanitizers:
+    name: Linux ASan + UBSan (GCC 15 / C++26)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GCC 15
+        shell: bash
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-15
+
+      - name: Configure & Build with ASan + UBSan
+        shell: bash
+        run: |
+          cmake -S . -B build-san -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_SANITIZERS=ON -DCOREUTILS_MULTICALL=ON
+          cmake --build build-san --parallel 4
+
+      - name: Run unit & sandboxed integration tests under ASan + UBSan
+        env:
+          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        shell: bash
+        run: ctest --test-dir build-san -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure -V
 
   publish-diff-reports:
     name: Publish GNU Diff Reports to Repository

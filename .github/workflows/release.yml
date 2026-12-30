@@ -52,19 +52,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-15
 
-      - name: Configure & Build Release (all 90 utilities)
+      - name: Configure & Build Release (all 107 utilities + multicall)
         shell: bash
         run: |
           if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
           else
-            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON
           fi
           cmake --build build --config Release --parallel 4
 
       - name: Verify CTest before packaging
         shell: bash
         run: ctest --test-dir build -C Release -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure
+
+      - name: Generate man pages and shell completions
+        shell: bash
+        run: |
+          BIN_DIR="build/bin"
+          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
+            BIN_DIR="build/bin/Release"
+          fi
+          PYTHON_CMD="$(command -v python3 || command -v python)"
+          "${PYTHON_CMD}" scripts/gen_manpages.py --bin-dir "${BIN_DIR}" --out-dir build/share --version "${GITHUB_REF_NAME#v}"
 
       - name: Create release archive
         shell: bash
@@ -74,13 +84,14 @@ jobs:
             TAG="${{ inputs.tag }}"
           fi
           PKG_DIR="coreutils-cpp-${TAG}-${{ matrix.artifact_name }}"
-          mkdir -p "dist/${PKG_DIR}/bin"
+          mkdir -p "dist/${PKG_DIR}/bin" "dist/${PKG_DIR}/share"
           BIN_DIR="build/bin"
           if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
             BIN_DIR="build/bin/Release"
           fi
           cp "${BIN_DIR}"/* "dist/${PKG_DIR}/bin/"
-          cp README.md LICENSE "dist/${PKG_DIR}/"
+          cp -r build/share/* "dist/${PKG_DIR}/share/"
+          cp README.md LICENSE docs/CPP26_GUIDE.md "dist/${PKG_DIR}/"
           mkdir -p release-assets
           if [ "${{ matrix.ext }}" = "zip" ]; then
             (cd dist && 7z a "../release-assets/${PKG_DIR}.zip" "${PKG_DIR}")
@@ -120,10 +131,12 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           gh release create "${TAG}" release-assets/* \
             --title "coreutils-cpp ${TAG}" \
-            --notes "Modern C++26 cross-platform reimplementation of all 90 GNU Core Utilities for Linux, macOS, and Windows.
+            --notes "Modern C++26 cross-platform reimplementation of all 107 GNU Core Utilities 9.x for Linux, macOS, and Windows.
 
           ### Highlights
-          - All 90 GNU Core Utilities implemented in Modern C++26 with zero mandatory external dependencies (optional Boost.Multiprecision).
-          - Shared \`coreutils_common\` library: GNU \`getopt_long\`-compatible option parser, 64 KiB buffered I/O, C++26 \`std::from_chars\` / \`std::chrono::sys_days\` parsing, POSIX/Win32 platform abstraction, pure C++26 MD5/CRC-32/sum, and arbitrary-precision \`BigInt\`.
-          - 6-layer sandboxed test suite (CTest unit tests + 465 integration & safety assertions + 240-case GNU Coreutils differential suite)." \
+          - **107 / 107 GNU Core Utilities 9.x** implemented in Modern C++26 with zero mandatory external dependencies (optional Boost.Multiprecision).
+          - **Multicall \`coreutils\` binary** (\`-DCOREUTILS_MULTICALL=ON\`) alongside standalone binaries.
+          - **Pure C++26 Cryptography & Unicode**: MD5, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, BLAKE2b (RFC 7693), East Asian / Emoji display width (\`wc -L\`, \`fold\`).
+          - **Performance**: OS zero-copy \`cp\` (\`clonefile\` / \`copy_file_range\` / \`CopyFileExW\`) and multi-threaded \`sort --parallel=N\` + \`LC_COLLATE\`.
+          - **Quality & Packaging**: 6-layer sandboxed test suite, ASan + UBSan CI job, LibFuzzer targets, benchmark suite, man(1) pages, bash/zsh/fish completions, and \`docs/CPP26_GUIDE.md\`." \
             --verify-tag || gh release upload "${TAG}" release-assets/* --clobber

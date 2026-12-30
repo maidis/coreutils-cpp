@@ -23,6 +23,7 @@
 #include <cctype>
 #include <cerrno>
 #include <charconv>
+#include <clocale>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -39,6 +40,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -100,6 +102,8 @@ struct SortOptions {
     bool merge_only = false;
     bool stable = false;
     bool unique = false;
+    bool use_locale_collate = false;
+    std::size_t parallel = 0; // 0 = auto
     char delim = '\n';
     std::uint64_t random_seed = 0;
 };
@@ -130,6 +134,7 @@ void print_help(std::string_view prog) {
     std::println("  -k, --key=KEYDEF             sort via a key; KEYDEF gives location and type");
     std::println("  -m, --merge                  merge already sorted files; do not sort");
     std::println("  -o, --output=FILE            write result to FILE instead of standard output");
+    std::println("      --parallel=N             change the number of sorts run concurrently to N");
     std::println("  -s, --stable                 stabilize sort by disabling last-resort comparison");
     std::println("  -S, --buffer-size=SIZE       use SIZE for main memory buffer");
     std::println("  -t, --field-separator=SEP    use SEP instead of non-blank to blank transition");
@@ -663,8 +668,18 @@ template <typename T = double>
     return splitmix64(h);
 }
 
-[[nodiscard]] int compare_text_filtered(std::string_view a, std::string_view b, const KeyFlags& flags) noexcept {
+[[nodiscard]] int compare_text_filtered(std::string_view a, std::string_view b,
+                                        const KeyFlags& flags, bool use_locale_collate = false) noexcept {
     if (!flags.dictionary_order && !flags.ignore_nonprinting && !flags.ignore_case) {
+        if (use_locale_collate) {
+            // std::strcoll requires NUL-terminated strings; safe fallback for strings without embedded NUL
+            if (a.find('\0') == std::string_view::npos && b.find('\0') == std::string_view::npos) {
+                const std::string sa(a);
+                const std::string sb(b);
+                const int c = std::strcoll(sa.c_str(), sb.c_str());
+                if (c != 0) return (c < 0) ? -1 : 1;
+            }
+        }
         const int c = a.compare(b);
         return (c < 0) ? -1 : (c > 0 ? 1 : 0);
     }
@@ -703,7 +718,8 @@ template <typename T = double>
 }
 
 [[nodiscard]] int compare_single_key(std::string_view ka, std::string_view kb,
-                                     const KeyFlags& flags, std::uint64_t random_seed) {
+                                     const KeyFlags& flags, std::uint64_t random_seed,
+                                     bool use_locale_collate = false) {
     int cmp = 0;
     if (flags.numeric) {
         cmp = compare_numeric_parsed(parse_numeric_prefix(ka, false),
@@ -720,7 +736,7 @@ template <typename T = double>
     } else if (flags.version_sort) {
         cmp = compare_version(ka, kb);
     } else if (flags.random_sort) {
-        if (compare_text_filtered(ka, kb, flags) == 0) {
+        if (compare_text_filtered(ka, kb, flags, use_locale_collate) == 0) {
             cmp = 0;
         } else {
             const std::uint64_t ha = hash_key_random(ka, flags, random_seed);
@@ -729,11 +745,11 @@ template <typename T = double>
                 cmp = (ha < hb) ? -1 : 1;
             } else {
                 // Hash collision tie-break by filtered text
-                cmp = compare_text_filtered(ka, kb, flags);
+                cmp = compare_text_filtered(ka, kb, flags, use_locale_collate);
             }
         }
     } else {
-        cmp = compare_text_filtered(ka, kb, flags);
+        cmp = compare_text_filtered(ka, kb, flags, use_locale_collate);
     }
     return flags.reverse ? -cmp : cmp;
 }
@@ -751,13 +767,13 @@ public:
                 while (!ka.empty() && is_blank(static_cast<unsigned char>(ka.front()))) ka.remove_prefix(1);
                 while (!kb.empty() && is_blank(static_cast<unsigned char>(kb.front()))) kb.remove_prefix(1);
             }
-            return compare_single_key(ka, kb, opts_.global_flags, opts_.random_seed);
+            return compare_single_key(ka, kb, opts_.global_flags, opts_.random_seed, opts_.use_locale_collate);
         }
 
         for (const auto& ks : opts_.keys) {
             std::string_view ka = extract_key(a, ks, opts_.separator);
             std::string_view kb = extract_key(b, ks, opts_.separator);
-            int c = compare_single_key(ka, kb, ks.flags, opts_.random_seed);
+            int c = compare_single_key(ka, kb, ks.flags, opts_.random_seed, opts_.use_locale_collate);
             if (c != 0) return c;
         }
         return 0;
@@ -933,19 +949,87 @@ merge_files(const SortOptions& opts, const std::vector<std::string>& input_paths
     return writer.flush();
 }
 
+// Multi-threaded parallel merge sort using std::jthread (or portable std::thread fallback)
+void parallel_sort_lines(std::vector<std::string>& lines, const SortOptions& opts, const LineComparator& cmp) {
+    const bool need_stable = opts.stable || opts.unique;
+    auto less = [&](const std::string& a, const std::string& b) {
+        return cmp.compare_full(a, b) < 0;
+    };
+
+    std::size_t nthreads = opts.parallel;
+    if (nthreads == 0) {
+        const unsigned hw = std::thread::hardware_concurrency();
+        nthreads = std::clamp<std::size_t>(hw == 0 ? 1 : hw, 1, 8);
+    }
+
+    constexpr std::size_t kMinParallelThreshold = 8192;
+    if (nthreads <= 1 || lines.size() < kMinParallelThreshold) {
+        if (need_stable) std::stable_sort(lines.begin(), lines.end(), less);
+        else std::sort(lines.begin(), lines.end(), less);
+        return;
+    }
+
+    nthreads = std::min<std::size_t>(nthreads, lines.size() / 2048);
+    if (nthreads <= 1) {
+        if (need_stable) std::stable_sort(lines.begin(), lines.end(), less);
+        else std::sort(lines.begin(), lines.end(), less);
+        return;
+    }
+
+    std::vector<std::size_t> bounds(nthreads + 1);
+    for (std::size_t i = 0; i <= nthreads; ++i) {
+        bounds[i] = (lines.size() * i) / nthreads;
+    }
+
+    {
+#if defined(__cpp_lib_jthread)
+        std::vector<std::jthread> workers;
+#else
+        std::vector<std::thread> workers;
+#endif
+        workers.reserve(nthreads - 1);
+        for (std::size_t t = 1; t < nthreads; ++t) {
+            const auto first = lines.begin() + static_cast<std::ptrdiff_t>(bounds[t]);
+            const auto last  = lines.begin() + static_cast<std::ptrdiff_t>(bounds[t + 1]);
+            workers.emplace_back([first, last, need_stable, &less]() {
+                if (need_stable) std::stable_sort(first, last, less);
+                else std::sort(first, last, less);
+            });
+        }
+        // Sort chunk 0 on the main thread
+        const auto first0 = lines.begin() + static_cast<std::ptrdiff_t>(bounds[0]);
+        const auto last0  = lines.begin() + static_cast<std::ptrdiff_t>(bounds[1]);
+        if (need_stable) std::stable_sort(first0, last0, less);
+        else std::sort(first0, last0, less);
+#if !defined(__cpp_lib_jthread)
+        for (auto& w : workers) w.join();
+#endif
+    }
+
+    // Bottom-up balanced stable merge of sorted chunks
+    std::vector<std::size_t> cur = std::move(bounds);
+    while (cur.size() > 2) {
+        std::vector<std::size_t> next;
+        next.push_back(cur[0]);
+        for (std::size_t i = 0; i + 2 < cur.size(); i += 2) {
+            const auto b = lines.begin() + static_cast<std::ptrdiff_t>(cur[i]);
+            const auto m = lines.begin() + static_cast<std::ptrdiff_t>(cur[i + 1]);
+            const auto e = lines.begin() + static_cast<std::ptrdiff_t>(cur[i + 2]);
+            std::inplace_merge(b, m, e, less);
+            next.push_back(cur[i + 2]);
+        }
+        if (cur.size() % 2 == 0) {
+            next.push_back(cur.back());
+        }
+        cur = std::move(next);
+    }
+}
+
 // Write a sorted chunk to a temporary file for external merge
 [[nodiscard]] std::expected<std::string, std::string>
 spill_temp_run(const SortOptions& opts, std::vector<std::string>& lines, std::size_t run_id) {
     LineComparator cmp(opts);
-    if (opts.stable || opts.unique) {
-        std::stable_sort(lines.begin(), lines.end(), [&](const std::string& a, const std::string& b) {
-            return cmp.compare_full(a, b) < 0;
-        });
-    } else {
-        std::sort(lines.begin(), lines.end(), [&](const std::string& a, const std::string& b) {
-            return cmp.compare_full(a, b) < 0;
-        });
-    }
+    parallel_sort_lines(lines, opts, cmp);
 
     std::error_code ec;
     std::filesystem::path dir = opts.temp_dir
@@ -987,9 +1071,10 @@ int main(int argc, char* argv[]) {
         kVersion,
         kRandomSource,
         kCheckQuiet,
+        kParallel,
     };
 
-    static constexpr std::array<coreutils::args::OptionSpec, 25> kSpecs = {{
+    static constexpr std::array<coreutils::args::OptionSpec, 26> kSpecs = {{
         {'b', "ignore-leading-blanks", coreutils::args::ArgRequirement::None, 'b'},
         {'d', "dictionary-order",      coreutils::args::ArgRequirement::None, 'd'},
         {'f', "ignore-case",           coreutils::args::ArgRequirement::None, 'f'},
@@ -1007,6 +1092,7 @@ int main(int argc, char* argv[]) {
         {'k', "key",                   coreutils::args::ArgRequirement::Required, 'k'},
         {'m', "merge",                 coreutils::args::ArgRequirement::None, 'm'},
         {'o', "output",                coreutils::args::ArgRequirement::Required, 'o'},
+        {'\0', "parallel",             coreutils::args::ArgRequirement::Required, kParallel},
         {'s', "stable",                coreutils::args::ArgRequirement::None, 's'},
         {'S', "buffer-size",           coreutils::args::ArgRequirement::Required, 'S'},
         {'t', "field-separator",       coreutils::args::ArgRequirement::Required, 't'},
@@ -1077,6 +1163,15 @@ int main(int argc, char* argv[]) {
             case 'o':
                 opts.output_file = *opt.value;
                 break;
+            case kParallel: {
+                auto n = coreutils::parse::parse_uint64(*opt.value);
+                if (!n || *n == 0) {
+                    coreutils::error_msg(prog, "invalid number of threads: '{}'", *opt.value);
+                    return coreutils::exit_code::kMisuse;
+                }
+                opts.parallel = static_cast<std::size_t>(std::min<std::uint64_t>(*n, 256));
+                break;
+            }
             case 's':
                 opts.stable = true;
                 break;
@@ -1112,6 +1207,20 @@ int main(int argc, char* argv[]) {
                 break;
             default:
                 break;
+        }
+    }
+
+    // Enable locale collation when LC_COLLATE / LC_ALL / LANG specifies a non-C/POSIX locale
+    {
+        const char* lc = std::getenv("LC_ALL");
+        if (!lc || !*lc) lc = std::getenv("LC_COLLATE");
+        if (!lc || !*lc) lc = std::getenv("LANG");
+        if (lc && *lc && std::string_view(lc) != "C" && std::string_view(lc) != "POSIX" &&
+            std::string_view(lc) != "C.UTF-8") {
+            if (const char* set_lc = std::setlocale(LC_COLLATE, "");
+                set_lc && std::string_view(set_lc) != "C" && std::string_view(set_lc) != "POSIX") {
+                opts.use_locale_collate = true;
+            }
         }
     }
 
@@ -1263,17 +1372,9 @@ int main(int argc, char* argv[]) {
         return coreutils::exit_code::kSuccess;
     }
 
-    // Pure in-memory sort
+    // Pure in-memory sort (single-threaded or multi-threaded via --parallel=N)
     LineComparator cmp(opts);
-    if (opts.stable || opts.unique) {
-        std::stable_sort(lines.begin(), lines.end(), [&](const std::string& a, const std::string& b) {
-            return cmp.compare_full(a, b) < 0;
-        });
-    } else {
-        std::sort(lines.begin(), lines.end(), [&](const std::string& a, const std::string& b) {
-            return cmp.compare_full(a, b) < 0;
-        });
-    }
+    parallel_sort_lines(lines, opts, cmp);
 
     BufferedWriter writer(out_owner.get());
     std::string_view prev;
