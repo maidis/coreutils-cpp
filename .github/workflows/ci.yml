@@ -126,7 +126,7 @@ jobs:
 
       - name: Run unit & sandboxed integration tests under ASan + UBSan
         env:
-          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1"
+          ASAN_OPTIONS: "verify_asan_link_order=0:detect_leaks=0:halt_on_error=1"
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
         shell: bash
         run: ctest --test-dir build-san -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure -V
@@ -164,21 +164,22 @@ jobs:
           gcovr -r . build-cov --filter 'src/coreutils/' --gcov-executable gcov-15 --txt-summary | tee -a "$GITHUB_STEP_SUMMARY"
 
   fuzz-smoke:
-    name: Linux LibFuzzer Smoke (Clang)
+    name: Linux LibFuzzer Smoke (Clang + libc++)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Clang
+      - name: Install Clang & libc++
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang
+          sudo apt-get install -y clang libc++-dev libc++abi-dev
 
       - name: Build & Run LibFuzzer Targets Against Seed Corpus
         shell: bash
         run: |
           cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS="-stdlib=libc++" -DCMAKE_EXE_LINKER_FLAGS="-stdlib=libc++" \
             -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_BUILD_STANDALONE=OFF -DCOREUTILS_BUILD_TESTS=OFF -DCOREUTILS_BUILD_FUZZERS=ON
           cmake --build build-fuzz --parallel 4
           ./build-fuzz/fuzz_args tests/fuzz/corpus/args -max_total_time=3

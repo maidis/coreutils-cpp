@@ -181,6 +181,10 @@ class SandboxedRunner:
                 "LANG": "C",
                 "COREUTILS_TEST_SANDBOX": "1",
             }
+        # Preserve sanitizer runtime flags (read-only instrumentation knobs) when set by CI/user
+        for san_var in ("ASAN_OPTIONS", "UBSAN_OPTIONS", "TSAN_OPTIONS"):
+            if san_var in os.environ:
+                env[san_var] = os.environ[san_var]
         if extra_env:
             env.update(extra_env)
         return env

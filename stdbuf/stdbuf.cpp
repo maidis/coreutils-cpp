@@ -123,18 +123,32 @@ int main(int argc, char* argv[]) {
     if (err_mode) (void)coreutils::platform::set_env_var("_STDBUF_E", *err_mode);
 
 #if !defined(_WIN32)
-    if (auto lib = find_libstdbuf(argc > 0 ? argv[0] : nullptr)) {
-#  if defined(__APPLE__)
-        constexpr std::string_view kPreloadVar = "DYLD_INSERT_LIBRARIES";
+    // Avoid preloading non-ASan libstdbuf ahead of libasan.so in AddressSanitizer test builds
+#  if defined(__SANITIZE_ADDRESS__)
+    constexpr bool kUnderAsan = true;
+#  elif defined(__has_feature)
+#    if __has_feature(address_sanitizer)
+    constexpr bool kUnderAsan = true;
+#    else
+    constexpr bool kUnderAsan = false;
+#    endif
 #  else
-        constexpr std::string_view kPreloadVar = "LD_PRELOAD";
+    constexpr bool kUnderAsan = false;
 #  endif
-        std::string val = lib->string();
-        if (auto prev = coreutils::platform::get_env_var(kPreloadVar); prev && !prev->empty()) {
-            val += ":";
-            val += *prev;
+    if (!kUnderAsan) {
+        if (auto lib = find_libstdbuf(argc > 0 ? argv[0] : nullptr)) {
+#  if defined(__APPLE__)
+            constexpr std::string_view kPreloadVar = "DYLD_INSERT_LIBRARIES";
+#  else
+            constexpr std::string_view kPreloadVar = "LD_PRELOAD";
+#  endif
+            std::string val = lib->string();
+            if (auto prev = coreutils::platform::get_env_var(kPreloadVar); prev && !prev->empty()) {
+                val += ":";
+                val += *prev;
+            }
+            (void)coreutils::platform::set_env_var(kPreloadVar, val);
         }
-        (void)coreutils::platform::set_env_var(kPreloadVar, val);
     }
 #endif
 
