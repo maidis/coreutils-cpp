@@ -1,29 +1,13 @@
-// md5sum — compute and check MD5 message digest.
-//
-// Key C++26 & design highlights:
-// - Uses `coreutils::hash::Md5` (RFC 1321) fed in 64 KiB streaming chunks.
-// - Supports full GNU flag set: `-b/--binary`, `-t/--text`, `-c/--check`,
-//   `--tag`, `-z/--zero`, `--ignore-missing`, `--quiet`, `--status`,
-//   `--strict`, and `-w/--warn`.
-// - Implements GNU filename escaping/unescaping (for `\`, `\n`, `\r`) and
-//   verifies both GNU (`<hex>  <file>` / `<hex> *<file>`) and BSD `--tag`
-//   (`MD5 (<file>) = <hex>`) checksum list formats.
+// md5sum — compute and check RFC 1321 MD5 message digests.
+// C++26 showcase: std::rotl (<bit>), constexpr tables, streaming Merkle-Damgard compression.
 
-#include "coreutils/args.hpp"
-#include "coreutils/hash.hpp"
-#include "coreutils/io.hpp"
-#include "coreutils/version.hpp"
-
-#include <algorithm>
 #include <array>
-#include <cctype>
-#include <cerrno>
-#include <cstddef>
+#include <bit>
 #include <cstdint>
-#include <cstdio>
-#include <expected>
+#include <cstring>
 #include <format>
-#include <optional>
+#include <fstream>
+#include <iostream>
 #include <print>
 #include <span>
 #include <string>
@@ -32,449 +16,151 @@
 
 namespace {
 
-constexpr std::string_view kUtilName = "md5sum";
-
-enum OptId : int {
-    kHelp = 1000,
-    kVersion,
-    kTag,
-    kIgnoreMissing,
-    kQuiet,
-    kStatus,
-    kStrict,
+constexpr std::array<std::uint32_t, 64> kMd5K = {
+    0xd76aa478U, 0xe8c7b756U, 0x242070dbU, 0xc1bdceeeU, 0xf57c0fafU, 0x4787c62aU, 0xa8304613U, 0xfd469501U,
+    0x698098d8U, 0x8b44f7afU, 0xffff5bb1U, 0x895cd7beU, 0x6b901122U, 0xfd987193U, 0xa679438eU, 0x49b40821U,
+    0xf61e2562U, 0xc040b340U, 0x265e5a51U, 0xe9b6c7aaU, 0xd62f105dU, 0x02441453U, 0xd8a1e681U, 0xe7d3fbc8U,
+    0x21e1cde6U, 0xc33707d6U, 0xf4d50d87U, 0x455a14edU, 0xa9e3e905U, 0xfcefa3f8U, 0x676f02d9U, 0x8d2a4c8aU,
+    0xfffa3942U, 0x8771f681U, 0x6d9d6122U, 0xfde5380cU, 0xa4beea44U, 0x4bdecfa9U, 0xf6bb4b60U, 0xbebfbc70U,
+    0x289b7ec6U, 0xeaa127faU, 0xd4ef3085U, 0x04881d05U, 0xd9d4d039U, 0xe6db99e5U, 0x1fa27cf8U, 0xc4ac5665U,
+    0xf4292244U, 0x432aff97U, 0xab9423a7U, 0xfc93a039U, 0x655b59c3U, 0x8f0ccc92U, 0xffeff47dU, 0x85845dd1U,
+    0x6fa87e4fU, 0xfe2ce6e0U, 0xa3014314U, 0x4e0811a1U, 0xf7537e82U, 0xbd3af235U, 0x2ad7d2bbU, 0xeb86d391U,
 };
 
-struct Md5Options {
-    bool binary = false;
-    bool check = false;
-    bool tag = false;
-    bool zero = false;
-    bool ignore_missing = false;
-    bool quiet = false;
-    bool status_only = false;
-    bool strict = false;
-    bool warn = false;
+constexpr std::array<int, 64> kShift = {
+    7,12,17,22, 7,12,17,22, 7,12,17,22, 7,12,17,22,
+    5, 9,14,20, 5, 9,14,20, 5, 9,14,20, 5, 9,14,20,
+    4,11,16,23, 4,11,16,23, 4,11,16,23, 4,11,16,23,
+    6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21,
 };
 
-void print_help(std::string_view prog) {
-    std::println("Usage: {} [OPTION]... [FILE]...", prog);
-    std::println("Print or check MD5 (128-bit) checksums.");
-    std::println("");
-    std::println("With no FILE, or when FILE is -, read standard input.");
-    std::println("");
-    std::println("  -b, --binary          read in binary mode");
-    std::println("  -c, --check           read checksums from the FILEs and check them");
-    std::println("      --tag             create a BSD-style checksum");
-    std::println("  -t, --text            read in text mode (default)");
-    std::println("  -z, --zero            end each output line with NUL, not newline,");
-    std::println("                          and disable file name escaping");
-    std::println("");
-    std::println("The following five options are useful only when verifying checksums:");
-    std::println("      --ignore-missing  don't fail or report status for missing files");
-    std::println("      --quiet           don't print OK for each successfully verified file");
-    std::println("      --status          don't output anything, status code shows success");
-    std::println("      --strict          exit non-zero for improperly formatted checksum lines");
-    std::println("  -w, --warn            warn about improperly formatted checksum lines");
-    std::println("");
-    std::println("      --help            display this help and exit");
-    std::println("      --version         output version information and exit");
-}
-
-bool needs_escape(std::string_view s) noexcept {
-    return s.find_first_of("\\\n\r") != std::string_view::npos;
-}
-
-std::string escape_filename(std::string_view s) {
-    std::string out;
-    out.reserve(s.size() + 4);
-    for (char c : s) {
-        if (c == '\\') out.append("\\\\");
-        else if (c == '\n') out.append("\\n");
-        else if (c == '\r') out.append("\\r");
-        else out.push_back(c);
-    }
-    return out;
-}
-
-std::optional<std::string> unescape_filename(std::string_view s) {
-    std::string out;
-    out.reserve(s.size());
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        if (s[i] != '\\') {
-            out.push_back(s[i]);
-            continue;
+class Md5 {
+public:
+    void update(std::span<const std::uint8_t> data) noexcept {
+        bits_ += static_cast<std::uint64_t>(data.size()) * 8ULL;
+        std::size_t i = 0;
+        if (len_ > 0) {
+            const std::size_t take = std::min(64 - len_, data.size());
+            std::memcpy(buf_.data() + len_, data.data(), take);
+            len_ += take;
+            i += take;
+            if (len_ == 64) { compress(buf_.data()); len_ = 0; }
         }
-        if (i + 1 >= s.size()) return std::nullopt;
-        const char next = s[++i];
-        if (next == '\\') out.push_back('\\');
-        else if (next == 'n') out.push_back('\n');
-        else if (next == 'r') out.push_back('\r');
-        else return std::nullopt;
+        for (; i + 64 <= data.size(); i += 64) compress(data.data() + i);
+        if (i < data.size()) {
+            len_ = data.size() - i;
+            std::memcpy(buf_.data(), data.data() + i, len_);
+        }
     }
-    return out;
-}
 
-struct HashError {
-    std::string message;
-    bool not_found = false;
+    std::string finalize_hex() noexcept {
+        const std::uint64_t total_bits = bits_;
+        std::array<std::uint8_t, 64> pad{};
+        pad[0] = 0x80;
+        const std::size_t pad_len = (len_ < 56) ? (56 - len_) : (120 - len_);
+        update(std::span(pad).first(pad_len));
+
+        std::array<std::uint8_t, 8> tail{};
+        for (int i = 0; i < 8; ++i) tail[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((total_bits >> (i * 8)) & 0xFFU);
+        update(tail);
+
+        std::string hex;
+        hex.reserve(32);
+        for (std::uint32_t w : state_) {
+            for (int b = 0; b < 4; ++b) hex += std::format("{:02x}", (w >> (b * 8)) & 0xFFU);
+        }
+        return hex;
+    }
+
+private:
+    std::array<std::uint32_t, 4> state_{0x67452301U, 0xefcdab89U, 0x98badcfeU, 0x10325476U};
+    std::array<std::uint8_t, 64> buf_{};
+    std::size_t len_ = 0;
+    std::uint64_t bits_ = 0;
+
+    void compress(const std::uint8_t* block) noexcept {
+        std::array<std::uint32_t, 16> m{};
+        for (std::size_t i = 0; i < 16; ++i) {
+            m[i] = static_cast<std::uint32_t>(block[i * 4 + 0]) |
+                   (static_cast<std::uint32_t>(block[i * 4 + 1]) << 8) |
+                   (static_cast<std::uint32_t>(block[i * 4 + 2]) << 16) |
+                   (static_cast<std::uint32_t>(block[i * 4 + 3]) << 24);
+        }
+        auto [a, b, c, d] = state_;
+        for (std::size_t i = 0; i < 64; ++i) {
+            std::uint32_t f = 0;
+            std::size_t g = 0;
+            if (i < 16)      { f = (b & c) | (~b & d); g = i; }
+            else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+            else if (i < 48) { f = b ^ c ^ d;          g = (3 * i + 5) % 16; }
+            else             { f = c ^ (b | ~d);       g = (7 * i) % 16; }
+            const std::uint32_t next_b = b + std::rotl(a + f + kMd5K[i] + m[g], kShift[i]);
+            a = d; d = c; c = b; b = next_b;
+        }
+        state_[0] += a; state_[1] += b; state_[2] += c; state_[3] += d;
+    }
 };
 
-std::expected<std::string, HashError> compute_file_md5(std::string_view path, bool binary_mode) {
-    if (path != "-" && coreutils::io::is_directory_path(path)) {
-        return std::unexpected(HashError{.message = "Is a directory", .not_found = false});
-    }
-
-    if (path != "-") {
-        std::string p(path);
-        std::FILE* raw_fp = std::fopen(p.c_str(), binary_mode ? "rb" : "r");
-        if (!raw_fp) {
-            const int err = errno;
-            return std::unexpected(HashError{
-                .message = coreutils::io::errno_message(err),
-                .not_found = (err == ENOENT),
-            });
-        }
-        coreutils::io::UniqueFile fp(raw_fp, coreutils::io::FileCloser{true});
-        coreutils::hash::Md5 md5;
-        std::array<std::uint8_t, coreutils::io::kBufferSize> buf{};
-        while (true) {
-            const std::size_t n = std::fread(buf.data(), 1, buf.size(), fp.get());
-            if (n > 0) md5.update(std::span<const std::uint8_t>(buf.data(), n));
-            if (n < buf.size()) {
-                if (std::ferror(fp.get())) {
-                    return std::unexpected(HashError{.message = coreutils::io::errno_message(errno), .not_found = false});
-                }
-                break;
-            }
-        }
-        return md5.finalize_hex();
-    }
-
-    if (binary_mode) {
-        coreutils::io::set_binary_mode(stdin);
-    }
-    coreutils::hash::Md5 md5;
-    std::array<std::uint8_t, coreutils::io::kBufferSize> buf{};
-    while (true) {
-        const std::size_t n = std::fread(buf.data(), 1, buf.size(), stdin);
-        if (n > 0) md5.update(std::span<const std::uint8_t>(buf.data(), n));
-        if (n < buf.size()) {
-            if (std::ferror(stdin)) {
-                return std::unexpected(HashError{.message = coreutils::io::errno_message(errno), .not_found = false});
-            }
-            break;
-        }
+std::string hash_stream(std::istream& in) {
+    Md5 md5;
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        md5.update(std::span(reinterpret_cast<const std::uint8_t*>(buf.data()), static_cast<std::size_t>(in.gcount())));
     }
     return md5.finalize_hex();
-}
-
-bool is_hex32(std::string_view s) noexcept {
-    if (s.size() != 32) return false;
-    return std::ranges::all_of(s, [](char c) {
-        return std::isxdigit(static_cast<unsigned char>(c)) != 0;
-    });
-}
-
-std::string to_lower_ascii(std::string_view s) {
-    std::string out(s);
-    for (char& c : out) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
-}
-
-struct CheckEntry {
-    std::string expected_hex;
-    std::string filename;
-    bool binary = false;
-};
-
-std::optional<CheckEntry> parse_check_line(std::string_view line) {
-    // Strip trailing \n and optional \r
-    if (!line.empty() && line.back() == '\n') line.remove_suffix(1);
-    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-
-    // Strip leading whitespace
-    std::size_t pos = 0;
-    while (pos < line.size() && (line[pos] == ' ' || line[pos] == '\t')) ++pos;
-    line.remove_prefix(pos);
-
-    bool escaped = false;
-    if (!line.empty() && line[0] == '\\') {
-        escaped = true;
-        line.remove_prefix(1);
-    }
-
-    // Format 1: BSD tag format: MD5 (filename) = <32-hex>
-    if (line.starts_with("MD5 (")) {
-        const std::string_view rest = line.substr(5);
-        const std::size_t sep = rest.rfind(") = ");
-        if (sep == std::string_view::npos) return std::nullopt;
-        const std::string_view raw_name = rest.substr(0, sep);
-        const std::string_view hex = rest.substr(sep + 4);
-        if (!is_hex32(hex)) return std::nullopt;
-
-        std::string name;
-        if (escaped) {
-            auto unesc = unescape_filename(raw_name);
-            if (!unesc) return std::nullopt;
-            name = std::move(*unesc);
-        } else {
-            name = std::string(raw_name);
-        }
-        return CheckEntry{.expected_hex = to_lower_ascii(hex), .filename = std::move(name), .binary = true};
-    }
-
-    // Format 2: GNU standard format: <32-hex> [ *]<filename>
-    if (line.size() < 34) return std::nullopt;
-    const std::string_view hex = line.substr(0, 32);
-    if (!is_hex32(hex)) return std::nullopt;
-    if (line[32] != ' ') return std::nullopt;
-    if (line[33] != ' ' && line[33] != '*') return std::nullopt;
-
-    const bool binary = (line[33] == '*');
-    const std::string_view raw_name = line.substr(34);
-    std::string name;
-    if (escaped) {
-        auto unesc = unescape_filename(raw_name);
-        if (!unesc) return std::nullopt;
-        name = std::move(*unesc);
-    } else {
-        name = std::string(raw_name);
-    }
-    return CheckEntry{.expected_hex = to_lower_ascii(hex), .filename = std::move(name), .binary = binary};
-}
-
-bool check_checksum_file(std::string_view check_path, const Md5Options& opts, std::string_view prog) {
-    const std::string_view display_check = (check_path == "-") ? std::string_view("standard input") : check_path;
-    if (check_path != "-" && coreutils::io::is_directory_path(check_path)) {
-        coreutils::error_msg(prog, "{}: Is a directory", check_path);
-        return false;
-    }
-
-    auto fp = coreutils::io::open_input(check_path, true);
-    if (!fp) {
-        coreutils::error_msg(prog, "{}", fp.error());
-        return false;
-    }
-
-    std::uint64_t line_no = 0;
-    std::uint64_t valid_lines = 0;
-    std::uint64_t bad_format = 0;
-    std::uint64_t read_failed = 0;
-    std::uint64_t mismatched = 0;
-    std::uint64_t matched = 0;
-
-    std::string line;
-    while (true) {
-        auto rec = coreutils::io::read_record(fp->get(), line, '\n');
-        if (!rec) {
-            coreutils::error_msg(prog, "{}: {}", display_check, rec.error());
-            return false;
-        }
-        if (!*rec) break;
-        ++line_no;
-
-        std::string_view sv(line);
-        std::size_t lead = 0;
-        while (lead < sv.size() && (sv[lead] == ' ' || sv[lead] == '\t')) ++lead;
-        if (lead == sv.size() || sv[lead] == '\n' || sv[lead] == '\r' || sv[lead] == '#') {
-            continue;
-        }
-
-        auto entry = parse_check_line(sv);
-        if (!entry) {
-            ++bad_format;
-            if (opts.warn) {
-                coreutils::error_msg(prog, "{}: {}: improperly formatted MD5 checksum line", display_check, line_no);
-            }
-            continue;
-        }
-
-        ++valid_lines;
-        const bool escaped = !opts.zero && needs_escape(entry->filename);
-        const std::string display_target = escaped ? ("\\" + escape_filename(entry->filename)) : entry->filename;
-
-        auto digest = compute_file_md5(entry->filename, entry->binary);
-        if (!digest) {
-            if (opts.ignore_missing && digest.error().not_found) {
-                continue;
-            }
-            ++read_failed;
-            if (!opts.status_only) {
-                coreutils::error_msg(prog, "{}: {}", entry->filename, digest.error().message);
-                std::println("{}: FAILED open or read", display_target);
-            }
-            continue;
-        }
-
-        if (*digest == entry->expected_hex) {
-            ++matched;
-            if (!opts.quiet && !opts.status_only) {
-                std::println("{}: OK", display_target);
-            }
-        } else {
-            ++mismatched;
-            if (!opts.status_only) {
-                std::println("{}: FAILED", display_target);
-            }
-        }
-    }
-
-    if (valid_lines == 0) {
-        if (!opts.status_only) {
-            coreutils::error_msg(prog, "{}: no properly formatted MD5 checksum lines found", display_check);
-        }
-        return false;
-    }
-
-    if (!opts.status_only) {
-        if (bad_format > 0) {
-            coreutils::error_msg(prog, "WARNING: {} {} improperly formatted",
-                                 bad_format, bad_format == 1 ? "line is" : "lines are");
-        }
-        if (read_failed > 0) {
-            coreutils::error_msg(prog, "WARNING: {} listed {} could not be read",
-                                 read_failed, read_failed == 1 ? "file" : "files");
-        }
-        if (mismatched > 0) {
-            coreutils::error_msg(prog, "WARNING: {} computed {} did NOT match",
-                                 mismatched, mismatched == 1 ? "checksum" : "checksums");
-        }
-        if (opts.ignore_missing && matched == 0 && mismatched == 0) {
-            coreutils::error_msg(prog, "{}: no file was verified", display_check);
-        }
-    }
-
-    if (opts.ignore_missing && matched == 0 && mismatched == 0) {
-        return false;
-    }
-    if (mismatched > 0 || read_failed > 0) {
-        return false;
-    }
-    if (opts.strict && bad_format > 0) {
-        return false;
-    }
-    return true;
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    coreutils::io::init_stdio(true, true);
-    const std::string prog = coreutils::args::program_name(argc, argv, kUtilName);
+    const std::span args(argv, static_cast<std::size_t>(argc));
+    bool check_mode = false;
+    std::vector<std::string_view> files;
 
-    constexpr std::array specs = {
-        coreutils::args::OptionSpec{'b', "binary", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'c', "check", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'\0', "tag", coreutils::args::ArgRequirement::None, kTag},
-        coreutils::args::OptionSpec{'t', "text", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'z', "zero", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'\0', "ignore-missing", coreutils::args::ArgRequirement::None, kIgnoreMissing},
-        coreutils::args::OptionSpec{'\0', "quiet", coreutils::args::ArgRequirement::None, kQuiet},
-        coreutils::args::OptionSpec{'\0', "status", coreutils::args::ArgRequirement::None, kStatus},
-        coreutils::args::OptionSpec{'\0', "strict", coreutils::args::ArgRequirement::None, kStrict},
-        coreutils::args::OptionSpec{'w', "warn", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'\0', "help", coreutils::args::ArgRequirement::None, kHelp},
-        coreutils::args::OptionSpec{'\0', "version", coreutils::args::ArgRequirement::None, kVersion},
-    };
-
-    auto parsed = coreutils::args::parse(argc, argv, specs);
-    if (!parsed) {
-        coreutils::error_msg(prog, "{}", parsed.error());
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
-    }
-
-    Md5Options opts{};
-    bool explicit_text = false;
-    for (const auto& opt : parsed->options) {
-        switch (opt.id) {
-            case kHelp:
-                print_help(prog);
-                return coreutils::exit_code::kSuccess;
-            case kVersion:
-                coreutils::print_version(kUtilName);
-                return coreutils::exit_code::kSuccess;
-            case 'b': opts.binary = true; break;
-            case 't': opts.binary = false; explicit_text = true; break;
-            case 'c': opts.check = true; break;
-            case kTag: opts.tag = true; break;
-            case 'z': opts.zero = true; break;
-            case kIgnoreMissing: opts.ignore_missing = true; break;
-            case kQuiet: opts.quiet = true; break;
-            case kStatus: opts.status_only = true; break;
-            case kStrict: opts.strict = true; break;
-            case 'w': opts.warn = true; break;
-            default: break;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (arg == "--help") {
+            std::println("Usage: md5sum [-c] [FILE]...\nCompute or check RFC 1321 MD5 message digests.");
+            return 0;
         }
+        if (arg == "-c" || arg == "--check") { check_mode = true; continue; }
+        files.push_back(arg);
     }
+    if (files.empty()) files.push_back("-");
 
-    if (opts.check) {
-        if (opts.tag) {
-            coreutils::error_msg(prog, "the --tag option is meaningless when verifying checksums");
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
-    } else {
-        if (opts.tag && explicit_text) {
-            coreutils::error_msg(prog, "--tag does not support --text mode");
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
-        if (opts.ignore_missing || opts.quiet || opts.status_only || opts.strict || opts.warn) {
-            coreutils::error_msg(prog, "the --ignore-missing, --quiet, --status, --strict, and --warn options are meaningful only when verifying checksums");
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
-    }
-
-    std::vector<std::string> files = std::move(parsed->operands);
-    if (files.empty()) {
-        files.emplace_back("-");
-    }
-
-    int status = coreutils::exit_code::kSuccess;
-    if (opts.check) {
-        for (const auto& file : files) {
-            if (!check_checksum_file(file, opts, prog)) {
-                status = coreutils::exit_code::kFailure;
+    int status = 0;
+    if (check_mode) {
+        for (std::string_view list_path : files) {
+            std::ifstream fin;
+            std::istream* in = &std::cin;
+            if (list_path != "-") {
+                fin.open(std::string(list_path));
+                if (!fin) { std::println(stderr, "md5sum: {}: No such file", list_path); return 1; }
+                in = &fin;
             }
-        }
-    } else {
-        const char line_end = opts.zero ? '\0' : '\n';
-        for (const auto& file : files) {
-            auto hex = compute_file_md5(file, opts.binary || opts.tag);
-            if (!hex) {
-                coreutils::error_msg(prog, "{}: {}", file, hex.error().message);
-                status = coreutils::exit_code::kFailure;
-                continue;
-            }
-
-            const bool esc = !opts.zero && needs_escape(file);
-            const std::string formatted_name = esc ? escape_filename(file) : file;
-            const std::string_view prefix = esc ? "\\" : "";
-
             std::string line;
-            if (opts.tag) {
-                line = std::format("{}MD5 ({}) = {}{}", prefix, formatted_name, *hex, line_end);
-            } else {
-                const char mode_ch = opts.binary ? '*' : ' ';
-                line = std::format("{}{} {}{}{}", prefix, *hex, mode_ch, formatted_name, line_end);
-            }
-
-            auto w = coreutils::io::write_all(stdout, line);
-            if (!w) {
-                coreutils::error_msg(prog, "write error: {}", w.error());
-                return coreutils::exit_code::kFailure;
+            while (std::getline(*in, line)) {
+                if (line.size() < 35 || line[32] != ' ') continue;
+                const std::string expected = line.substr(0, 32);
+                const std::string target = line.substr(34);
+                std::ifstream tf(target, std::ios::binary);
+                if (!tf) { std::println("{}: FAILED open or read", target); status = 1; continue; }
+                const bool ok = (hash_stream(tf) == expected);
+                std::println("{}: {}", target, ok ? "OK" : "FAILED");
+                if (!ok) status = 1;
             }
         }
+        return status;
     }
 
-    if (std::fflush(stdout) != 0) {
-        coreutils::error_msg(prog, "write error: {}", coreutils::io::errno_message(errno));
-        return coreutils::exit_code::kFailure;
+    for (std::string_view path : files) {
+        if (path == "-") {
+            std::println("{}  -", hash_stream(std::cin));
+        } else {
+            std::ifstream in(std::string(path), std::ios::binary);
+            if (!in) { std::println(stderr, "md5sum: {}: No such file", path); status = 1; continue; }
+            std::println("{}  {}", hash_stream(in), path);
+        }
     }
-
     return status;
 }

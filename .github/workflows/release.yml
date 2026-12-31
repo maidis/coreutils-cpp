@@ -1,4 +1,4 @@
-name: Release (Linux / macOS / Windows Binaries)
+name: Release (Linux / macOS / Windows)
 
 on:
   push:
@@ -7,14 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g., v1.0.0)'
+        description: 'Release tag (e.g., v3.0.0)'
         required: true
         type: string
 
 permissions:
   contents: write
-  id-token: write
-  attestations: write
 
 jobs:
   package:
@@ -24,20 +22,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            os_slug: linux
-            arch: x86_64
             cxx: g++-15
             ext: tar.gz
             artifact_name: linux-x86_64
           - os: macos-15
-            os_slug: macos
-            arch: arm64
             cxx: clang++
             ext: tar.gz
             artifact_name: macos-arm64
           - os: windows-2025
-            os_slug: windows
-            arch: x86_64
             cxx: cl
             ext: zip
             artifact_name: windows-x86_64
@@ -46,91 +38,62 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux C++26 toolchain
-        if: matrix.os_slug == 'linux'
+      - name: Install GCC 15 on Linux
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
           sudo apt-get install -y g++-15
 
-      - name: Configure & Build Release (all 107 utilities + multicall)
+      - name: Build & Test
         shell: bash
         run: |
-          if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           else
-            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release
           fi
           cmake --build build --config Release --parallel 4
+          ctest --test-dir build -C Release --output-on-failure
 
-      - name: Verify CTest before packaging
-        shell: bash
-        run: ctest --test-dir build -C Release -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure
-
-      - name: Generate man pages and shell completions
-        shell: bash
-        run: |
-          BIN_DIR="build/bin"
-          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
-            BIN_DIR="build/bin/Release"
-          fi
-          PYTHON_CMD="$(command -v python3 || command -v python)"
-          "${PYTHON_CMD}" scripts/gen_manpages.py --bin-dir "${BIN_DIR}" --out-dir build/share --version "${GITHUB_REF_NAME#v}"
-
-      - name: Create release archive
+      - name: Package release archive
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ inputs.tag }}"
           fi
-          PKG_DIR="coreutils-cpp-${TAG}-${{ matrix.artifact_name }}"
-          mkdir -p "dist/${PKG_DIR}/bin" "dist/${PKG_DIR}/share"
+          PKG="coreutils-cpp-${TAG}-${{ matrix.artifact_name }}"
+          mkdir -p "dist/${PKG}/bin"
           BIN_DIR="build/bin"
-          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
-            BIN_DIR="build/bin/Release"
-          fi
-          cp "${BIN_DIR}"/* "dist/${PKG_DIR}/bin/"
-          if [ -d "build/lib/coreutils-cpp" ]; then
-            mkdir -p "dist/${PKG_DIR}/lib/coreutils-cpp"
-            cp -r build/lib/coreutils-cpp/* "dist/${PKG_DIR}/lib/coreutils-cpp/"
-          fi
-          cp -r build/share/* "dist/${PKG_DIR}/share/"
-          cp README.md LICENSE docs/CPP26_GUIDE.md "dist/${PKG_DIR}/"
+          if [ -d "build/bin/Release" ]; then BIN_DIR="build/bin/Release"; fi
+          cp "${BIN_DIR}"/* "dist/${PKG}/bin/"
+          cp README.md LICENSE docs/CPP26_GUIDE.md "dist/${PKG}/"
           mkdir -p release-assets
           if [ "${{ matrix.ext }}" = "zip" ]; then
-            (cd dist && 7z a "../release-assets/${PKG_DIR}.zip" "${PKG_DIR}")
+            (cd dist && 7z a "../release-assets/${PKG}.zip" "${PKG}")
           else
-            tar -C dist -czf "release-assets/${PKG_DIR}.tar.gz" "${PKG_DIR}"
+            tar -C dist -czf "release-assets/${PKG}.tar.gz" "${PKG}"
           fi
 
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.artifact_name }}
           path: release-assets/*
 
-  publish-release:
-    name: Create GitHub Release
+  publish:
+    name: Publish GitHub Release
     needs: package
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Download all release archives
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           path: release-assets
           merge-multiple: true
-
-      - name: Attest Build Provenance (SLSA)
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: 'release-assets/*'
-
-      - name: Generate SHA256SUMS & Publish Release
+      - name: Create Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -142,12 +105,5 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           gh release create "${TAG}" release-assets/* \
             --title "coreutils-cpp ${TAG}" \
-            --notes "Modern C++26 cross-platform reimplementation of all 107 GNU Core Utilities 9.x for Linux, macOS, and Windows.
-
-          ### Highlights
-          - **107 / 107 GNU Core Utilities 9.x** implemented in Modern C++26 with zero mandatory external dependencies (optional Boost.Multiprecision).
-          - **Multicall \`coreutils\` binary** (\`-DCOREUTILS_MULTICALL=ON\`) alongside standalone binaries.
-          - **Pure C++26 Cryptography & Unicode**: MD5, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, BLAKE2b (RFC 7693), East Asian / Emoji display width (\`wc -L\`, \`fold\`).
-          - **Performance**: OS zero-copy \`cp\` (\`clonefile\` / \`copy_file_range\` / \`CopyFileExW\`) and multi-threaded \`sort --parallel=N\` + \`LC_COLLATE\`.
-          - **Quality & Packaging**: 6-layer sandboxed test suite, ASan + UBSan CI job, LibFuzzer targets, benchmark suite, man(1) pages, bash/zsh/fish completions, and \`docs/CPP26_GUIDE.md\`." \
+            --notes "Textbook Modern C++26 & Standard Library showcase — 63 self-contained, single-file, zero-dependency coreutils." \
             --verify-tag || gh release upload "${TAG}" release-assets/* --clobber

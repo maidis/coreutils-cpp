@@ -1,372 +1,144 @@
-// chmod — change file mode bits.
-//
-// Key C++26 & design concepts:
-//   - Custom pre-aware CLI parsing so symbolic modes beginning with '-'
-//     (e.g., `chmod -x file`, `chmod -w -r file`, `chmod -v -rw file`) are
-//     recognized cleanly without clashing with short options (-c, -f, -v, -R).
-//   - std::expected for clean per-file error reporting and GNU exit status.
-//   - Full octal and symbolic mode computation via coreutils::parse::apply_chmod_mode.
-//   - Safe recursive directory traversal with --preserve-root (dev/ino check).
-//
-// Algorithm:
-//   1. Parse options and mode specification (or --reference=RFILE).
-//   2. Validate the mode specification up front before touching any files.
-//   3. For each target file (and recursively for directories under -R, skipping
-//      symlinks encountered during traversal), compute the new permission bits,
-//      apply them via coreutils::platform::set_permissions, and emit -v/-c
-//      diagnostics as requested.
-
-#include "coreutils/args.hpp"
-#include "coreutils/io.hpp"
-#include "coreutils/parse.hpp"
-#include "coreutils/platform.hpp"
-#include "coreutils/version.hpp"
+// chmod — change file mode bits (octal and symbolic).
+// C++26 showcase: std::filesystem::{perms, permissions, perm_options}, std::expected.
 
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <format>
-#include <optional>
 #include <print>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+namespace fs = std::filesystem;
+
 namespace {
 
-struct ChmodOptions {
-    bool changes = false;
-    bool quiet = false;
-    bool verbose = false;
-    bool recursive = false;
-    bool preserve_root = false;
-    std::optional<std::string> reference_file;
-    std::string mode_spec;
-    std::vector<std::string> files;
-};
+std::expected<fs::perms, std::string> parse_mode(std::string_view spec, fs::perms current) {
+    if (spec.empty()) return std::unexpected("empty mode");
 
-struct RootId {
-    std::uint64_t dev = 0;
-    std::uint64_t ino = 0;
-    bool valid = false;
-};
-
-void print_help(std::string_view prog) {
-    std::println("Usage: {} [OPTION]... MODE[,MODE]... FILE...", prog);
-    std::println("  or:  {} [OPTION]... OCTAL-MODE FILE...", prog);
-    std::println("  or:  {} [OPTION]... --reference=RFILE FILE...", prog);
-    std::println("Change the mode of each FILE to MODE.");
-    std::println("With --reference, change the mode of each FILE to that of RFILE.");
-    std::println("");
-    std::println("  -c, --changes          like verbose but report only when a change is made");
-    std::println("  -f, --silent, --quiet  suppress most error messages");
-    std::println("  -v, --verbose          output a diagnostic for every file processed");
-    std::println("      --no-preserve-root do not treat '/' specially (the default)");
-    std::println("      --preserve-root    fail to operate recursively on '/'");
-    std::println("      --reference=RFILE  use RFILE's mode instead of specifying MODE values");
-    std::println("  -R, --recursive        change files and directories recursively");
-    std::println("      --help             display this help and exit");
-    std::println("      --version          output version information and exit");
-    std::println("");
-    std::println("Each MODE is of the form '[ugoa]*([-+=]([rwxXst]*|[ugo]))+|[-+=][0-7]+'.");
-}
-
-std::string format_rwx_only(std::uint32_t mode) {
-    // Strip the leading file-type character to get the 9-char rwxrwxrwx string.
-    std::string full = coreutils::platform::format_mode_string(mode & 07777U);
-    return full.size() >= 10 ? full.substr(1) : full;
-}
-
-bool is_root_dir(const coreutils::platform::FileStat& st, const RootId& root) noexcept {
-    return root.valid && st.dev == root.dev && st.ino == root.ino;
-}
-
-bool looks_like_dash_mode(std::string_view arg) {
-    if (arg.size() < 2 || arg[0] != '-' || arg[1] == '-') return false;
-    // Short options of chmod are only -c, -f, -v, -R — completely disjoint
-    // from symbolic mode permission letters (r, w, x, X, s, t, u, g, o).
-    return coreutils::parse::apply_chmod_mode(arg, 0644U, false, 0022U).has_value();
-}
-
-enum class ParseOutcome {
-    Ok,
-    Help,
-    Version,
-    Error,
-};
-
-std::pair<ParseOutcome, std::string> parse_chmod_args(int argc, char* argv[], ChmodOptions& opts) {
-    bool end_of_options = false;
-    std::vector<std::string> mode_parts;
-    std::vector<std::string> positional;
-
-    auto match_long = [](std::string_view name) -> std::string_view {
-        static constexpr std::string_view kLongNames[] = {
-            "changes", "silent", "quiet", "verbose", "recursive",
-            "preserve-root", "no-preserve-root", "reference", "help", "version",
-        };
-        std::string_view match;
-        int count = 0;
-        for (auto candidate : kLongNames) {
-            if (candidate == name) return candidate;
-            if (candidate.starts_with(name)) {
-                match = candidate;
-                ++count;
-            }
+    // Octal mode: e.g. 0755 or 644
+    if (spec[0] >= '0' && spec[0] <= '7') {
+        std::uint32_t oct = 0;
+        for (char c : spec) {
+            if (c < '0' || c > '7') return std::unexpected(std::format("invalid mode '{}'", spec));
+            oct = (oct << 3) | static_cast<std::uint32_t>(c - '0');
         }
-        return count == 1 ? match : std::string_view{};
-    };
-
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (end_of_options) {
-            positional.emplace_back(arg);
-            continue;
-        }
-        if (arg == "--") {
-            end_of_options = true;
-            continue;
-        }
-        if (arg.starts_with("--")) {
-            const std::string_view body = arg.substr(2);
-            const std::size_t eq = body.find('=');
-            const std::string_view name = (eq == std::string_view::npos) ? body : body.substr(0, eq);
-            const bool has_eq = (eq != std::string_view::npos);
-            const std::string_view val = has_eq ? body.substr(eq + 1) : std::string_view{};
-
-            const std::string_view resolved = match_long(name);
-            if (resolved.empty()) {
-                return {ParseOutcome::Error, std::format("unrecognized option '--{}'", name)};
-            }
-            if (resolved == "help") {
-                if (has_eq) return {ParseOutcome::Error, "option '--help' doesn't allow an argument"};
-                return {ParseOutcome::Help, {}};
-            }
-            if (resolved == "version") {
-                if (has_eq) return {ParseOutcome::Error, "option '--version' doesn't allow an argument"};
-                return {ParseOutcome::Version, {}};
-            }
-            if (resolved == "reference") {
-                if (has_eq) {
-                    opts.reference_file = std::string(val);
-                } else if (i + 1 < argc) {
-                    opts.reference_file = argv[++i];
-                } else {
-                    return {ParseOutcome::Error, "option '--reference' requires an argument"};
-                }
-                continue;
-            }
-            if (has_eq) {
-                return {ParseOutcome::Error, std::format("option '--{}' doesn't allow an argument", resolved)};
-            }
-            if (resolved == "changes") opts.changes = true;
-            else if (resolved == "silent" || resolved == "quiet") opts.quiet = true;
-            else if (resolved == "verbose") opts.verbose = true;
-            else if (resolved == "recursive") opts.recursive = true;
-            else if (resolved == "preserve-root") opts.preserve_root = true;
-            else if (resolved == "no-preserve-root") opts.preserve_root = false;
-            continue;
-        }
-
-        if (arg.size() >= 2 && arg[0] == '-') {
-            // Check if this is a symbolic mode starting with '-' (e.g. -x, -w, -rw, -rwx, -t, -s).
-            if (looks_like_dash_mode(arg)) {
-                mode_parts.emplace_back(arg);
-                continue;
-            }
-            // Otherwise parse as short option cluster (-c, -f, -v, -R).
-            for (std::size_t j = 1; j < arg.size(); ++j) {
-                switch (arg[j]) {
-                    case 'c': opts.changes = true; break;
-                    case 'f': opts.quiet = true; break;
-                    case 'v': opts.verbose = true; break;
-                    case 'R': opts.recursive = true; break;
-                    default:
-                        return {ParseOutcome::Error, std::format("invalid option -- '{}'", arg[j])};
-                }
-            }
-            continue;
-        }
-
-        positional.emplace_back(arg);
+        return static_cast<fs::perms>(oct & 07777U);
     }
 
-    if (opts.reference_file) {
-        if (!mode_parts.empty()) {
-            return {ParseOutcome::Error, "cannot specify both --reference and a mode"};
-        }
-        opts.files = std::move(positional);
-    } else if (!mode_parts.empty()) {
-        for (std::size_t k = 0; k < mode_parts.size(); ++k) {
-            if (k > 0) opts.mode_spec.push_back(',');
-            opts.mode_spec += mode_parts[k];
-        }
-        opts.files = std::move(positional);
-    } else {
-        if (positional.empty()) {
-            return {ParseOutcome::Error, "missing operand"};
-        }
-        opts.mode_spec = std::move(positional[0]);
-        opts.files.assign(positional.begin() + 1, positional.end());
-    }
+    // Symbolic mode: [ugoa]*([+-=][rwx]*)+[,...]
+    fs::perms result = current;
+    std::size_t pos = 0;
+    while (pos <= spec.size()) {
+        const std::size_t comma = spec.find(',', pos);
+        const std::string_view clause = (comma == std::string_view::npos) ? spec.substr(pos) : spec.substr(pos, comma - pos);
 
-    if (opts.files.empty()) {
-        if (opts.reference_file) {
-            return {ParseOutcome::Error, "missing operand"};
+        bool u = false, g = false, o = false;
+        std::size_t i = 0;
+        while (i < clause.size() && (clause[i] == 'u' || clause[i] == 'g' || clause[i] == 'o' || clause[i] == 'a')) {
+            if (clause[i] == 'u') u = true;
+            else if (clause[i] == 'g') g = true;
+            else if (clause[i] == 'o') o = true;
+            else u = g = o = true;
+            ++i;
         }
-        return {ParseOutcome::Error, std::format("missing operand after '{}'", opts.mode_spec)};
-    }
-
-    return {ParseOutcome::Ok, {}};
-}
-
-bool process_entry(const std::filesystem::path& path,
-                   const ChmodOptions& opts,
-                   std::optional<std::uint32_t> ref_mode,
-                   std::uint32_t umask_val,
-                   const RootId& root,
-                   std::string_view prog,
-                   bool is_command_line_arg) {
-    // When recursing into subdirectories, check lstat first so symlinks are skipped.
-    auto lst = coreutils::platform::stat_file(path, false);
-    if (!lst) {
-        if (!opts.quiet) {
-            coreutils::error_msg(prog, "cannot access '{}': {}", path.string(), lst.error());
+        if (!u && !g && !o) u = g = o = true;
+        if (i >= clause.size() || (clause[i] != '+' && clause[i] != '-' && clause[i] != '=')) {
+            return std::unexpected(std::format("invalid mode '{}'", spec));
         }
-        return false;
-    }
 
-    if (lst->is_lnk()) {
-        if (!is_command_line_arg) {
-            // GNU chmod -R ignores symlinks encountered during recursion.
-            if (opts.verbose) {
-                std::println("neither symbolic link '{}' nor referent has been changed", path.string());
+        while (i < clause.size()) {
+            const char op = clause[i++];
+            std::uint32_t bits = 0;
+            while (i < clause.size() && clause[i] != '+' && clause[i] != '-' && clause[i] != '=') {
+                if (clause[i] == 'r') bits |= 4;
+                else if (clause[i] == 'w') bits |= 2;
+                else if (clause[i] == 'x') bits |= 1;
+                else return std::unexpected(std::format("invalid mode '{}'", spec));
+                ++i;
             }
-            return true;
-        }
-        // On the command line, chmod dereferences symlinks (but does not fail on dangling? No, it fails).
-        auto target_st = coreutils::platform::stat_file(path, true);
-        if (!target_st) {
-            if (!opts.quiet) {
-                coreutils::error_msg(prog, "cannot operate on dangling symlink '{}'", path.string());
-            }
-            return false;
-        }
-        lst = *target_st;
-    }
+            std::uint32_t mask = 0;
+            std::uint32_t clear_mask = 0;
+            if (u) { mask |= (bits << 6); clear_mask |= 0700U; }
+            if (g) { mask |= (bits << 3); clear_mask |= 0070U; }
+            if (o) { mask |= bits;        clear_mask |= 0007U; }
 
-    if (opts.recursive && opts.preserve_root && is_root_dir(*lst, root)) {
-        coreutils::error_msg(prog, "it is dangerous to operate recursively on '/'");
-        coreutils::error_msg(prog, "use --no-preserve-root to override this failsafe");
-        return false;
-    }
+            const auto pm = static_cast<fs::perms>(mask);
+            if (op == '+') result |= pm;
+            else if (op == '-') result &= ~pm;
+            else result = (result & ~static_cast<fs::perms>(clear_mask)) | pm;
+        }
 
-    const std::uint32_t old_mode = lst->mode & 07777U;
-    std::uint32_t new_mode = old_mode;
-    if (ref_mode) {
-        new_mode = *ref_mode;
-    } else {
-        auto computed = coreutils::parse::apply_chmod_mode(opts.mode_spec, old_mode, lst->is_dir(), umask_val);
-        if (!computed) {
-            if (!opts.quiet) coreutils::error_msg(prog, "{}", computed.error());
-            return false;
-        }
-        new_mode = *computed;
+        if (comma == std::string_view::npos) break;
+        pos = comma + 1;
     }
-
-    bool ok = true;
-    auto res = coreutils::platform::set_permissions(path, new_mode, true);
-    if (!res) {
-        if (!opts.quiet) {
-            coreutils::error_msg(prog, "{}", res.error());
-        }
-        ok = false;
-    } else {
-        const bool changed = (new_mode != old_mode);
-        if (changed && (opts.verbose || opts.changes)) {
-            std::println("mode of '{}' changed from {:04o} ({}) to {:04o} ({})",
-                         path.string(), old_mode, format_rwx_only(old_mode),
-                         new_mode, format_rwx_only(new_mode));
-        } else if (!changed && opts.verbose) {
-            std::println("mode of '{}' retained as {:04o} ({})",
-                         path.string(), old_mode, format_rwx_only(old_mode));
-        }
-    }
-
-    if (opts.recursive && lst->is_dir()) {
-        std::error_code ec;
-        std::filesystem::directory_iterator it(path, std::filesystem::directory_options::skip_permission_denied, ec);
-        if (ec) {
-            if (!opts.quiet) {
-                coreutils::error_msg(prog, "cannot read directory '{}': {}", path.string(), ec.message());
-            }
-            return false;
-        }
-        for (const auto& entry : it) {
-            if (!process_entry(entry.path(), opts, ref_mode, umask_val, root, prog, false)) {
-                ok = false;
-            }
-        }
-    }
-
-    return ok;
+    return result;
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    coreutils::io::init_stdio();
-    const std::string prog = coreutils::args::program_name(argc, argv, "chmod");
+    const std::span args(argv, static_cast<std::size_t>(argc));
 
-    ChmodOptions opts{};
-    auto [outcome, err_msg] = parse_chmod_args(argc, argv, opts);
-    if (outcome == ParseOutcome::Help) {
-        print_help(prog);
-        return coreutils::exit_code::kSuccess;
-    }
-    if (outcome == ParseOutcome::Version) {
-        coreutils::print_version("chmod");
-        return coreutils::exit_code::kSuccess;
-    }
-    if (outcome == ParseOutcome::Error) {
-        coreutils::error_msg(prog, "{}", err_msg);
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
-    }
+    bool recursive = false;
+    bool verbose = false;
+    std::vector<std::string_view> pos_args;
 
-    const std::uint32_t umask_val = coreutils::platform::get_umask();
-    std::optional<std::uint32_t> ref_mode;
-
-    if (opts.reference_file) {
-        auto rst = coreutils::platform::stat_file(std::filesystem::path(*opts.reference_file), true);
-        if (!rst) {
-            coreutils::error_msg(prog, "failed to get attributes of '{}': {}", *opts.reference_file, rst.error());
-            return coreutils::exit_code::kFailure;
+    bool opts_done = false;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
+            std::println("Usage: chmod [-Rv] MODE FILE...\nChange file mode bits using std::filesystem::permissions.");
+            return 0;
         }
-        ref_mode = rst->mode & 07777U;
-    } else {
-        // Validate mode syntax before modifying any files.
-        auto check = coreutils::parse::apply_chmod_mode(opts.mode_spec, 0644U, false, umask_val);
-        if (!check) {
-            coreutils::error_msg(prog, "{}", check.error());
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
+        if (!opts_done && (arg == "-R" || arg == "--recursive")) { recursive = true; continue; }
+        if (!opts_done && (arg == "-v" || arg == "--verbose")) { verbose = true; continue; }
+        pos_args.push_back(arg);
     }
 
-    RootId root{};
-    if (opts.preserve_root) {
-        if (auto r = coreutils::platform::stat_file(std::filesystem::path("/"), true)) {
-            root = RootId{.dev = r->dev, .ino = r->ino, .valid = true};
-        }
+    if (pos_args.size() < 2) {
+        std::println(stderr, "chmod: missing operand");
+        return 1;
     }
 
-    int exit_status = coreutils::exit_code::kSuccess;
-    for (const auto& f : opts.files) {
-        if (!process_entry(std::filesystem::path(f), opts, ref_mode, umask_val, root, prog, true)) {
-            exit_status = coreutils::exit_code::kFailure;
+    const std::string_view mode_spec = pos_args[0];
+    int status = 0;
+
+    auto apply_one = [&](const fs::path& p) {
+        std::error_code ec;
+        const auto st = fs::status(p, ec);
+        if (ec || !fs::exists(st)) {
+            std::println(stderr, "chmod: cannot access '{}': No such file or directory", p.string());
+            status = 1;
+            return;
+        }
+        auto next = parse_mode(mode_spec, st.permissions());
+        if (!next) {
+            std::println(stderr, "chmod: {}", next.error());
+            status = 1;
+            return;
+        }
+        fs::permissions(p, *next, fs::perm_options::replace, ec);
+        if (ec) {
+            std::println(stderr, "chmod: changing permissions of '{}': {}", p.string(), ec.message());
+            status = 1;
+        } else if (verbose) {
+            std::println("mode of '{}' changed to {:04o}", p.string(), static_cast<unsigned>(*next) & 07777U);
+        }
+    };
+
+    for (std::size_t i = 1; i < pos_args.size(); ++i) {
+        const fs::path target(pos_args[i]);
+        apply_one(target);
+        if (recursive) {
+            std::error_code ec;
+            for (const auto& entry : fs::recursive_directory_iterator(target, ec)) {
+                apply_one(entry.path());
+            }
         }
     }
-
-    return exit_status;
+    return status;
 }

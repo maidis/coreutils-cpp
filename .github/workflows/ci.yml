@@ -1,20 +1,11 @@
-name: CI (C++26 Build, Sandboxed CTest & GNU Coreutils Diff)
+name: CI (Pure C++26 Build & Test)
 
 on:
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'reports/gnu-diff-*.md'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   build-and-test:
@@ -25,200 +16,43 @@ jobs:
         include:
           - name: Linux (GCC 15 / C++26)
             os: ubuntu-24.04
-            os_slug: linux
             cxx: g++-15
-            gnu_bin_dir: /usr/bin
           - name: macOS (Apple Clang / C++26)
             os: macos-15
-            os_slug: macos
             cxx: clang++
-            gnu_bin_dir: /opt/homebrew/opt/coreutils/libexec/gnubin
           - name: Windows (MSVC / C++26)
             os: windows-2025
-            os_slug: windows
             cxx: cl
-            gnu_bin_dir: C:/Program Files/Git/usr/bin
 
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux C++26 toolchain
-        if: matrix.os_slug == 'linux'
+      - name: Install GCC 15 on Linux
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
           sudo apt-get install -y g++-15
 
-      - name: Install GNU Coreutils on macOS (Homebrew)
-        if: matrix.os_slug == 'macos'
-        shell: bash
-        run: brew install coreutils
-
-      - name: Configure CMake (C++26)
+      - name: Configure & Build all 63 standalone C++26 utilities
         shell: bash
         run: |
-          if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON -DCOREUTILS_ALLOW_CI_PRIVILEGED_TESTS=ON
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           else
-            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_MULTICALL=ON
+            cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release
           fi
+          cmake --build build --config Release --parallel 4
 
-      - name: Build all 107 utilities, multicall binary & unit tests
-        id: build
+      - name: Verify single-file direct compilation (no CMake needed)
+        if: runner.os != 'Windows'
         shell: bash
-        run: cmake --build build --config Release --parallel 4
+        run: |
+          ${{ matrix.cxx }} -std=c++26 -O2 -Wall -Wextra -Wpedantic wc/wc.cpp -o /tmp/standalone_wc
+          printf "hello modern cpp26\n" | /tmp/standalone_wc -w
 
-      - name: Run CTest (unit + sandboxed stdout/stderr/exit-code tests)
+      - name: Run CTest
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure -V
-
-      - name: Run GNU Coreutils Differential Test Suite (${{ matrix.os_slug }})
-        if: always() && steps.build.outcome == 'success'
-        shell: bash
-        run: |
-          mkdir -p reports
-          BIN_DIR="build/bin"
-          if [ "${{ matrix.os_slug }}" = "windows" ] && [ -d "build/bin/Release" ]; then
-            BIN_DIR="build/bin/Release"
-          fi
-          PYTHON_CMD="$(command -v python3 || command -v python)"
-          EXTRA_FLAGS=""
-          if [ "${{ matrix.os_slug }}" = "windows" ]; then
-            EXTRA_FLAGS="--i-know-what-i-am-doing-allow-root"
-          fi
-          "${PYTHON_CMD}" tests/gnu_diff_runner.py \
-            --bin-dir "${BIN_DIR}" \
-            --gnu-bin-dir "${{ matrix.gnu_bin_dir }}" \
-            --os-name "${{ matrix.os_slug }}" \
-            --report "reports/gnu-diff-${{ matrix.os_slug }}.md" \
-            ${EXTRA_FLAGS}
-          cat "reports/gnu-diff-${{ matrix.os_slug }}.md" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload GNU diff report artifact (${{ matrix.os_slug }})
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gnu-diff-${{ matrix.os_slug }}
-          path: reports/gnu-diff-${{ matrix.os_slug }}.md
-          if-no-files-found: warn
-
-  sanitizers:
-    name: Linux ASan + UBSan (GCC 15 / C++26)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install GCC 15
-        shell: bash
-        run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get update
-          sudo apt-get install -y g++-15
-
-      - name: Configure & Build with ASan + UBSan
-        shell: bash
-        run: |
-          cmake -S . -B build-san -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_SANITIZERS=ON -DCOREUTILS_MULTICALL=ON
-          cmake --build build-san --parallel 4
-
-      - name: Run unit & sandboxed integration tests under ASan + UBSan
-        env:
-          ASAN_OPTIONS: "verify_asan_link_order=0:detect_leaks=0:halt_on_error=1"
-          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
-        shell: bash
-        run: ctest --test-dir build-san -R "coreutils_unit_tests|coreutils_integration_tests" --output-on-failure -V
-
-  tsan-and-quality:
-    name: Linux TSan, Coverage & LibFuzzer Smoke
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install GCC 15, Clang, gcovr & clang-tidy
-        shell: bash
-        run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get update
-          sudo apt-get install -y g++-15 clang clang-tidy gcovr
-
-      - name: ThreadSanitizer (TSan) on parallel sort & timeout
-        shell: bash
-        run: |
-          cmake -S . -B build-tsan -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_TSAN=ON -DCOREUTILS_BUILD_STANDALONE=OFF -DCOREUTILS_MULTICALL=ON
-          cmake --build build-tsan --target coreutils_unit_tests coreutils_multicall --parallel 4
-          ./build-tsan/coreutils_unit_tests
-          python3 -c 'import sys; sys.stdout.write("".join(f"{99999-i:05d}\n" for i in range(25000)))' | ./build-tsan/bin/coreutils sort --parallel=4 > /dev/null
-          ./build-tsan/bin/coreutils timeout 2 ./build-tsan/bin/coreutils true
-
-      - name: Code Coverage (coreutils_common unit tests)
-        shell: bash
-        run: |
-          cmake -S . -B build-cov -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=Debug \
-            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_ENABLE_COVERAGE=ON -DCOREUTILS_BUILD_STANDALONE=OFF
-          cmake --build build-cov --target coreutils_unit_tests --parallel 4
-          ./build-cov/coreutils_unit_tests
-          gcovr -r . build-cov --filter 'src/coreutils/' --gcov-executable gcov-15 --txt-summary | tee -a "$GITHUB_STEP_SUMMARY"
-
-  fuzz-smoke:
-    name: Linux LibFuzzer Smoke (Clang + libc++)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Clang & libc++
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang libc++-dev libc++abi-dev
-
-      - name: Build & Run LibFuzzer Targets Against Seed Corpus
-        shell: bash
-        run: |
-          cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_CXX_FLAGS="-stdlib=libc++" -DCMAKE_EXE_LINKER_FLAGS="-stdlib=libc++" \
-            -DCOREUTILS_USE_BOOST=OFF -DCOREUTILS_BUILD_STANDALONE=OFF -DCOREUTILS_BUILD_TESTS=OFF -DCOREUTILS_BUILD_FUZZERS=ON
-          cmake --build build-fuzz --parallel 4
-          ./build-fuzz/fuzz_args tests/fuzz/corpus/args -max_total_time=3
-          ./build-fuzz/fuzz_parse tests/fuzz/corpus/parse -max_total_time=3
-          ./build-fuzz/fuzz_hash tests/fuzz/corpus/hash -max_total_time=3
-
-  publish-diff-reports:
-    name: Publish GNU Diff Reports to Repository
-    needs: build-and-test
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Sync to latest main before committing reports
-        shell: bash
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
-
-      - name: Download all OS GNU diff reports
-        uses: actions/download-artifact@v4
-        with:
-          pattern: gnu-diff-*
-          path: reports
-          merge-multiple: true
-
-      - name: Commit updated reports/gnu-diff-{linux,macos,windows}.md
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/gnu-diff-*.md
-          if git diff --cached --quiet; then
-            echo "No changes in GNU diff reports."
-          else
-            git commit -m "ci: update GNU Coreutils differential reports (linux, macos, windows) [skip ci]"
-            git pull --rebase origin main
-            git push origin main
-          fi

@@ -1,33 +1,13 @@
-/**
- * @file cut.cpp
- * @brief Modern C++26 implementation of GNU `cut` (remove sections from each line of files).
- *
- * Key C++26 & Systems Concepts Demonstrated:
- *  - Interval merging and exact range complement over `[1, SIZE_MAX]` for `-b`, `-c`, `-f`, and `--complement`.
- *  - UTF-8 multi-byte character segmentation for `-c/--characters` and `-n` (with `-b`).
- *  - Buffered record processing with support for both `\n` and `-z/--zero-terminated` (`\0`) delimiters.
- *  - Strict GNU option validation (mutually exclusive mode flags, `-d`/`-s` only with `-f`, empty `-d ""`
- *    meaning NUL delimiter, and `--output-delimiter`).
- *
- * Algorithm Design:
- *  1. Parse comma-separated 1-based range specifications (`N`, `N-M`, `-M`, `N-`) into sorted, merged
- *     disjoint closed intervals `[lo, hi]`.
- *  2. If `--complement` is requested, invert the merged intervals over `[1, kMaxPos]` in O(k) time.
- *  3. Stream records line by line; select bytes, UTF-8 characters, or delimiter-separated fields in
- *     a single linear pass with O(1) interval cursor advancement.
- */
-
-#include "coreutils/args.hpp"
-#include "coreutils/io.hpp"
-#include "coreutils/parse.hpp"
-#include "coreutils/version.hpp"
+// cut — remove sections from each line of files.
+// C++26 showcase: interval merging, std::ranges::sort, std::expected, UTF-8 character slicing.
 
 #include <algorithm>
-#include <array>
+#include <charconv>
 #include <cstdint>
-#include <cstdio>
 #include <expected>
 #include <format>
+#include <fstream>
+#include <iostream>
 #include <limits>
 #include <optional>
 #include <print>
@@ -38,489 +18,195 @@
 
 namespace {
 
-constexpr std::string_view kProgramFallback = "cut";
-constexpr std::uint64_t kMaxPos = std::numeric_limits<std::uint64_t>::max();
-
-enum class CutMode {
-    None,
-    Bytes,
-    Characters,
-    Fields,
-};
+constexpr std::uint64_t kInf = std::numeric_limits<std::uint64_t>::max();
 
 struct Range {
     std::uint64_t lo = 1;
-    std::uint64_t hi = kMaxPos;
+    std::uint64_t hi = kInf;
 };
 
-struct Options {
-    CutMode mode = CutMode::None;
-    std::vector<Range> ranges;
-    char input_delim = '\t';
-    bool delim_specified = false;
-    std::optional<std::string> output_delim;
-    bool complement = false;
-    bool only_delimited = false;
-    bool no_split_mb = false;
-    bool zero_terminated = false;
-};
+enum class Mode { None, Bytes, Chars, Fields };
 
-void print_help(std::string_view prog) {
-    std::println("Usage: {} OPTION... [FILE]...", prog);
-    std::println("Print selected parts of lines from each FILE to standard output.");
-    std::println("");
-    std::println("With no FILE, or when FILE is -, read standard input.");
-    std::println("");
-    std::println("  -b, --bytes=LIST        select only these bytes");
-    std::println("  -c, --characters=LIST   select only these characters");
-    std::println("  -d, --delimiter=DELIM   use DELIM instead of TAB for field delimiter");
-    std::println("  -f, --fields=LIST       select only these fields;  also print any line");
-    std::println("                            that contains no delimiter character, unless");
-    std::println("                            the -s option is specified");
-    std::println("  -n                      with -b: don't split multibyte characters");
-    std::println("      --complement        complement the set of selected bytes, characters");
-    std::println("                            or fields");
-    std::println("  -s, --only-delimited    do not print lines not containing delimiters");
-    std::println("      --output-delimiter=STRING  use STRING as the output delimiter");
-    std::println("                            the default is to use the input delimiter");
-    std::println("  -z, --zero-terminated   line delimiter is NUL, not newline");
-    std::println("      --help              display this help and exit");
-    std::println("      --version           output version information and exit");
-}
-
-[[nodiscard]] std::expected<std::vector<Range>, std::string>
-parse_range_list(std::string_view spec, bool complement) {
-    if (spec.empty()) {
-        return std::unexpected("invalid list specification: empty");
-    }
-
+std::expected<std::vector<Range>, std::string> parse_ranges(std::string_view spec, bool complement) {
     std::vector<Range> raw;
     std::size_t pos = 0;
+    auto parse_u64 = [](std::string_view s) -> std::optional<std::uint64_t> {
+        std::uint64_t v = 0;
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+        if (ec != std::errc{} || ptr != s.data() + s.size() || v == 0) return std::nullopt;
+        return v;
+    };
+
     while (pos <= spec.size()) {
         const std::size_t comma = spec.find(',', pos);
-        const std::string_view token =
-            (comma == std::string_view::npos) ? spec.substr(pos) : spec.substr(pos, comma - pos);
-
-        if (token.empty()) {
-            return std::unexpected("fields and positions are numbered from 1");
-        }
-
-        const std::size_t dash = token.find('-');
+        const std::string_view tok = (comma == std::string_view::npos) ? spec.substr(pos) : spec.substr(pos, comma - pos);
+        const std::size_t dash = tok.find('-');
         if (dash == std::string_view::npos) {
-            auto val = coreutils::parse::parse_uint64(token);
-            if (!val) return std::unexpected(std::format("invalid byte/character/field '{}'", token));
-            if (*val == 0) return std::unexpected("fields and positions are numbered from 1");
-            raw.push_back(Range{*val, *val});
+            auto v = parse_u64(tok);
+            if (!v) return std::unexpected(std::format("invalid position '{}'", tok));
+            raw.push_back({*v, *v});
         } else {
-            const std::string_view left = token.substr(0, dash);
-            const std::string_view right = token.substr(dash + 1);
-            if (right.find('-') != std::string_view::npos) {
-                return std::unexpected(std::format("invalid range '{}'", token));
-            }
-            if (left.empty() && right.empty()) {
-                return std::unexpected("invalid range with no endpoint: -");
-            }
-            std::uint64_t lo = 1;
-            std::uint64_t hi = kMaxPos;
-            if (!left.empty()) {
-                auto v = coreutils::parse::parse_uint64(left);
-                if (!v) return std::unexpected(std::format("invalid field value '{}'", left));
-                if (*v == 0) return std::unexpected("fields and positions are numbered from 1");
-                lo = *v;
-            }
-            if (!right.empty()) {
-                auto v = coreutils::parse::parse_uint64(right);
-                if (!v) return std::unexpected(std::format("invalid field value '{}'", right));
-                if (*v == 0) return std::unexpected("fields and positions are numbered from 1");
-                hi = *v;
-            }
-            if (lo > hi) {
-                return std::unexpected("invalid decreasing range");
-            }
-            raw.push_back(Range{lo, hi});
+            const std::string_view l = tok.substr(0, dash), r = tok.substr(dash + 1);
+            if (l.empty() && r.empty()) return std::unexpected("invalid range '-'");
+            const auto lo = l.empty() ? std::optional<std::uint64_t>(1) : parse_u64(l);
+            const auto hi = r.empty() ? std::optional<std::uint64_t>(kInf) : parse_u64(r);
+            if (!lo || !hi || *lo > *hi) return std::unexpected(std::format("invalid range '{}'", tok));
+            raw.push_back({*lo, *hi});
         }
-
         if (comma == std::string_view::npos) break;
         pos = comma + 1;
     }
 
-    // Sort and merge overlapping/adjacent intervals
-    std::ranges::sort(raw, [](const Range& a, const Range& b) {
-        return a.lo < b.lo || (a.lo == b.lo && a.hi < b.hi);
-    });
-
+    std::ranges::sort(raw, [](const Range& a, const Range& b) { return a.lo < b.lo; });
     std::vector<Range> merged;
     for (const auto& r : raw) {
-        if (merged.empty()) {
-            merged.push_back(r);
+        if (!merged.empty() && (merged.back().hi == kInf || r.lo <= merged.back().hi + 1)) {
+            merged.back().hi = std::max(merged.back().hi, r.hi);
         } else {
-            auto& back = merged.back();
-            const bool touches = (back.hi == kMaxPos) || (r.lo <= back.hi + 1);
-            if (touches) {
-                back.hi = std::max(back.hi, r.hi);
-            } else {
-                merged.push_back(r);
-            }
+            merged.push_back(r);
         }
     }
 
-    if (!complement) {
-        return merged;
-    }
+    if (!complement) return merged;
 
-    // Compute exact complement over [1, kMaxPos]
     std::vector<Range> comp;
     std::uint64_t cur = 1;
     for (const auto& r : merged) {
-        if (r.lo > cur) {
-            comp.push_back(Range{cur, r.lo - 1});
-        }
-        if (r.hi == kMaxPos) {
-            cur = 0; // Sentinel: exhausted up to kMaxPos
-            break;
-        }
+        if (r.lo > cur) comp.push_back({cur, r.lo - 1});
+        if (r.hi == kInf) return comp;
         cur = r.hi + 1;
     }
-    if (cur != 0) {
-        comp.push_back(Range{cur, kMaxPos});
-    }
+    comp.push_back({cur, kInf});
     return comp;
 }
 
-/// Determine byte length of the UTF-8 character starting at `s[i]`.
-[[nodiscard]] std::size_t utf8_char_len(std::string_view s, std::size_t i) noexcept {
+bool in_ranges(std::uint64_t pos, const std::vector<Range>& ranges) noexcept {
+    return std::ranges::any_of(ranges, [&](const Range& r) { return pos >= r.lo && pos <= r.hi; });
+}
+
+std::size_t utf8_len(std::string_view s, std::size_t i) noexcept {
     const unsigned char b = static_cast<unsigned char>(s[i]);
     if (b < 0x80) return 1;
-    std::size_t want = 1;
-    if ((b & 0xE0) == 0xC0) want = 2;
-    else if ((b & 0xF0) == 0xE0) want = 3;
-    else if ((b & 0xF8) == 0xF0) want = 4;
-    else return 1;
-
-    if (i + want > s.size()) return 1;
-    for (std::size_t k = 1; k < want; ++k) {
-        if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) {
-            return 1;
-        }
-    }
-    return want;
+    std::size_t w = ((b & 0xE0) == 0xC0) ? 2 : ((b & 0xF0) == 0xE0) ? 3 : ((b & 0xF8) == 0xF0) ? 4 : 1;
+    return (i + w <= s.size()) ? w : 1;
 }
 
-void cut_bytes_line(std::string_view line, const Options& opts, std::string& out) {
-    const std::string_view odelim = opts.output_delim ? std::string_view(*opts.output_delim) : std::string_view{};
-    const bool emit_odelim = opts.output_delim.has_value();
-
-    if (opts.no_split_mb) {
-        // -b with -n: emit a multibyte char iff its final byte falls in a selected range
-        std::size_t r_idx = 0;
-        bool in_selected = false;
-        bool emitted_any = false;
-        std::size_t i = 0;
-        while (i < line.size()) {
-            const std::size_t clen = utf8_char_len(line, i);
-            const std::uint64_t end_pos = static_cast<std::uint64_t>(i + clen);
-            while (r_idx < opts.ranges.size() && opts.ranges[r_idx].hi < end_pos) {
-                ++r_idx;
-                in_selected = false;
+void process(std::istream& in, Mode mode, const std::vector<Range>& ranges,
+             char delim, bool only_delim, std::optional<std::string_view> out_delim) {
+    std::string line;
+    while (std::getline(in, line)) {
+        if (mode == Mode::Bytes) {
+            for (std::size_t i = 0; i < line.size(); ++i) {
+                if (in_ranges(i + 1, ranges)) std::cout.put(line[i]);
             }
-            const bool selected = (r_idx < opts.ranges.size() &&
-                                   end_pos >= opts.ranges[r_idx].lo &&
-                                   end_pos <= opts.ranges[r_idx].hi);
-            if (selected) {
-                if (!in_selected && emitted_any && emit_odelim) {
-                    out.append(odelim);
-                }
-                out.append(line.substr(i, clen));
-                in_selected = true;
-                emitted_any = true;
-            } else {
-                in_selected = false;
+            std::cout.put('\n');
+        } else if (mode == Mode::Chars) {
+            std::uint64_t idx = 1;
+            for (std::size_t i = 0; i < line.size();) {
+                const std::size_t w = utf8_len(line, i);
+                if (in_ranges(idx, ranges)) std::cout.write(line.data() + i, static_cast<std::streamsize>(w));
+                i += w;
+                ++idx;
             }
-            i += clen;
-        }
-        return;
-    }
-
-    bool emitted_any = false;
-    for (const auto& r : opts.ranges) {
-        if (r.lo > line.size()) break;
-        const std::size_t start = static_cast<std::size_t>(r.lo - 1);
-        const std::size_t end = (r.hi >= line.size()) ? line.size() : static_cast<std::size_t>(r.hi);
-        if (start < end) {
-            if (emitted_any && emit_odelim) {
-                out.append(odelim);
-            }
-            out.append(line.substr(start, end - start));
-            emitted_any = true;
-        }
-    }
-}
-
-void cut_chars_line(std::string_view line, const Options& opts, std::string& out) {
-    const std::string_view odelim = opts.output_delim ? std::string_view(*opts.output_delim) : std::string_view{};
-    const bool emit_odelim = opts.output_delim.has_value();
-
-    std::size_t r_idx = 0;
-    std::uint64_t char_pos = 1;
-    bool prev_selected = false;
-    bool emitted_any = false;
-
-    for (std::size_t i = 0; i < line.size();) {
-        const std::size_t clen = utf8_char_len(line, i);
-        while (r_idx < opts.ranges.size() && opts.ranges[r_idx].hi < char_pos) {
-            ++r_idx;
-            prev_selected = false;
-        }
-        if (r_idx >= opts.ranges.size()) break;
-
-        const bool selected = (char_pos >= opts.ranges[r_idx].lo && char_pos <= opts.ranges[r_idx].hi);
-        if (selected) {
-            if (!prev_selected && emitted_any && emit_odelim) {
-                out.append(odelim);
-            }
-            out.append(line.substr(i, clen));
-            prev_selected = true;
-            emitted_any = true;
+            std::cout.put('\n');
         } else {
-            prev_selected = false;
-        }
-
-        i += clen;
-        ++char_pos;
-    }
-}
-
-bool cut_fields_line(std::string_view line, const Options& opts, std::string& out) {
-    const std::size_t first_delim = line.find(opts.input_delim);
-    if (first_delim == std::string_view::npos) {
-        if (opts.only_delimited) {
-            return false; // Suppress line completely
-        }
-        out.append(line);
-        return true;
-    }
-
-    const std::string default_delim(1, opts.input_delim);
-    const std::string_view odelim = opts.output_delim ? std::string_view(*opts.output_delim) : std::string_view(default_delim);
-
-    std::size_t r_idx = 0;
-    std::uint64_t field_num = 1;
-    bool emitted_any = false;
-    std::size_t pos = 0;
-
-    while (true) {
-        const std::size_t next = line.find(opts.input_delim, pos);
-        const std::string_view field =
-            (next == std::string_view::npos) ? line.substr(pos) : line.substr(pos, next - pos);
-
-        while (r_idx < opts.ranges.size() && opts.ranges[r_idx].hi < field_num) {
-            ++r_idx;
-        }
-        if (r_idx < opts.ranges.size() &&
-            field_num >= opts.ranges[r_idx].lo &&
-            field_num <= opts.ranges[r_idx].hi) {
-            if (emitted_any) {
-                out.append(odelim);
+            if (line.find(delim) == std::string::npos) {
+                if (!only_delim) std::println("{}", line);
+                continue;
             }
-            out.append(field);
-            emitted_any = true;
-        }
-
-        if (next == std::string_view::npos) break;
-        pos = next + 1;
-        ++field_num;
-    }
-    return true;
-}
-
-[[nodiscard]] std::expected<void, std::string>
-process_file(std::string_view path, const Options& opts) {
-    auto fp = coreutils::io::open_input(path, true);
-    if (!fp) return std::unexpected(fp.error());
-
-    const char line_delim = opts.zero_terminated ? '\0' : '\n';
-    std::string record;
-    std::string out_buf;
-    out_buf.reserve(coreutils::io::kBufferSize);
-
-    while (true) {
-        auto has = coreutils::io::read_record(fp->get(), record, line_delim);
-        if (!has) return std::unexpected(std::format("{}: {}", path, has.error()));
-        if (!*has) break;
-
-        std::string_view line(record);
-        if (!line.empty() && line.back() == line_delim) {
-            line.remove_suffix(1);
-        }
-
-        bool emit_line = true;
-        switch (opts.mode) {
-            case CutMode::Bytes:
-                cut_bytes_line(line, opts, out_buf);
-                break;
-            case CutMode::Characters:
-                cut_chars_line(line, opts, out_buf);
-                break;
-            case CutMode::Fields:
-                emit_line = cut_fields_line(line, opts, out_buf);
-                break;
-            case CutMode::None:
-                break;
-        }
-
-        if (emit_line) {
-            out_buf.push_back(line_delim);
-        }
-
-        if (out_buf.size() >= coreutils::io::kBufferSize) {
-            auto w = coreutils::io::write_all(stdout, out_buf);
-            if (!w) return std::unexpected(std::format("write error: {}", w.error()));
-            out_buf.clear();
+            const std::string def_sep(1, delim);
+            const std::string_view sep = out_delim.value_or(def_sep);
+            std::size_t pos = 0;
+            std::uint64_t field = 1;
+            bool first = true;
+            while (true) {
+                const std::size_t next = line.find(delim, pos);
+                const std::string_view sv = (next == std::string::npos)
+                    ? std::string_view(line).substr(pos)
+                    : std::string_view(line).substr(pos, next - pos);
+                if (in_ranges(field, ranges)) {
+                    if (!first) std::print("{}", sep);
+                    std::print("{}", sv);
+                    first = false;
+                }
+                if (next == std::string::npos) break;
+                pos = next + 1;
+                ++field;
+            }
+            std::println("");
         }
     }
-
-    if (!out_buf.empty()) {
-        auto w = coreutils::io::write_all(stdout, out_buf);
-        if (!w) return std::unexpected(std::format("write error: {}", w.error()));
-    }
-    return {};
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    coreutils::io::init_stdio(true, true);
-    const std::string prog = coreutils::args::program_name(argc, argv, kProgramFallback);
+    const std::span args(argv, static_cast<std::size_t>(argc));
+    Mode mode = Mode::None;
+    std::string_view list_spec;
+    char delim = '\t';
+    bool only_delim = false;
+    bool complement = false;
+    std::optional<std::string_view> out_delim;
+    std::vector<std::string_view> files;
 
-    enum OptId : int {
-        kHelp = 256,
-        kVersion,
-        kComplement,
-        kOutputDelim,
-    };
-
-    static constexpr std::array<coreutils::args::OptionSpec, 11> kSpecs = {{
-        {'b', "bytes", coreutils::args::ArgRequirement::Required, 'b'},
-        {'c', "characters", coreutils::args::ArgRequirement::Required, 'c'},
-        {'d', "delimiter", coreutils::args::ArgRequirement::Required, 'd'},
-        {'f', "fields", coreutils::args::ArgRequirement::Required, 'f'},
-        {'n', "", coreutils::args::ArgRequirement::None, 'n'},
-        {'\0', "complement", coreutils::args::ArgRequirement::None, kComplement},
-        {'s', "only-delimited", coreutils::args::ArgRequirement::None, 's'},
-        {'\0', "output-delimiter", coreutils::args::ArgRequirement::Required, kOutputDelim},
-        {'z', "zero-terminated", coreutils::args::ArgRequirement::None, 'z'},
-        {'\0', "help", coreutils::args::ArgRequirement::None, kHelp},
-        {'\0', "version", coreutils::args::ArgRequirement::None, kVersion},
-    }};
-
-    auto parsed = coreutils::args::parse(argc, argv, kSpecs);
-    if (!parsed) {
-        coreutils::error_msg(prog, "{}", parsed.error());
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
-    }
-
-    if (parsed->has_id(kHelp)) {
-        print_help(prog);
-        return coreutils::exit_code::kSuccess;
-    }
-    if (parsed->has_id(kVersion)) {
-        coreutils::print_version("cut");
-        return coreutils::exit_code::kSuccess;
-    }
-
-    Options opts;
-    std::string list_spec;
-
-    auto set_mode = [&](CutMode m, std::string_view spec) -> bool {
-        if (opts.mode != CutMode::None) {
-            coreutils::error_msg(prog, "only one list may be specified");
-            coreutils::print_try_help(prog);
-            return false;
+    bool opts_done = false;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
+            std::println("Usage: cut (-b|-c|-f) LIST [-d DELIM] [-s] [--complement] [FILE]...");
+            return 0;
         }
-        opts.mode = m;
-        list_spec = std::string(spec);
-        return true;
-    };
-
-    for (const auto& opt : parsed->options) {
-        switch (opt.id) {
-            case 'b':
-                if (!set_mode(CutMode::Bytes, *opt.value)) return coreutils::exit_code::kFailure;
-                break;
-            case 'c':
-                if (!set_mode(CutMode::Characters, *opt.value)) return coreutils::exit_code::kFailure;
-                break;
-            case 'f':
-                if (!set_mode(CutMode::Fields, *opt.value)) return coreutils::exit_code::kFailure;
-                break;
-            case 'd':
-                if (opt.value->size() > 1) {
-                    coreutils::error_msg(prog, "the delimiter must be a single character");
-                    coreutils::print_try_help(prog);
-                    return coreutils::exit_code::kFailure;
-                }
-                opts.input_delim = opt.value->empty() ? '\0' : (*opt.value)[0];
-                opts.delim_specified = true;
-                break;
-            case 'n':
-                opts.no_split_mb = true;
-                break;
-            case kComplement:
-                opts.complement = true;
-                break;
-            case 's':
-                opts.only_delimited = true;
-                break;
-            case kOutputDelim:
-                opts.output_delim = *opt.value;
-                break;
-            case 'z':
-                opts.zero_terminated = true;
-                break;
-            default:
-                break;
+        if (!opts_done && arg == "--complement") { complement = true; continue; }
+        if (!opts_done && arg.starts_with("--output-delimiter=")) { out_delim = arg.substr(19); continue; }
+        if (!opts_done && arg == "-s") { only_delim = true; continue; }
+        if (!opts_done && (arg == "-b" || arg == "-c" || arg == "-f") && i + 1 < args.size()) {
+            mode = (arg == "-b") ? Mode::Bytes : (arg == "-c" ? Mode::Chars : Mode::Fields);
+            list_spec = args[++i];
+            continue;
         }
+        if (!opts_done && arg.size() > 2 && (arg.starts_with("-b") || arg.starts_with("-c") || arg.starts_with("-f"))) {
+            mode = (arg[1] == 'b') ? Mode::Bytes : (arg[1] == 'c' ? Mode::Chars : Mode::Fields);
+            list_spec = arg.substr(2);
+            continue;
+        }
+        if (!opts_done && arg == "-d" && i + 1 < args.size()) {
+            const std::string_view d(args[++i]);
+            delim = d.empty() ? '\0' : d[0];
+            continue;
+        }
+        if (!opts_done && arg.starts_with("-d") && arg.size() >= 3) {
+            delim = arg[2];
+            continue;
+        }
+        files.push_back(arg);
     }
 
-    if (opts.mode == CutMode::None) {
-        coreutils::error_msg(prog, "you must specify a list of bytes, characters, or fields");
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
+    if (mode == Mode::None) {
+        std::println(stderr, "cut: you must specify a list of bytes (-b), characters (-c), or fields (-f)");
+        return 1;
     }
-    if (opts.mode != CutMode::Fields) {
-        if (opts.delim_specified) {
-            coreutils::error_msg(prog, "an input delimiter may be specified only when operating on fields");
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
-        if (opts.only_delimited) {
-            coreutils::error_msg(prog, "suppressing non-delimited lines makes sense\n\tonly when operating on fields");
-            coreutils::print_try_help(prog);
-            return coreutils::exit_code::kFailure;
-        }
-    }
-
-    auto ranges = parse_range_list(list_spec, opts.complement);
+    auto ranges = parse_ranges(list_spec, complement);
     if (!ranges) {
-        coreutils::error_msg(prog, "{}", ranges.error());
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
+        std::println(stderr, "cut: {}", ranges.error());
+        return 1;
     }
-    opts.ranges = std::move(*ranges);
+    if (files.empty()) files.push_back("-");
 
-    std::vector<std::string> files = parsed->operands;
-    if (files.empty()) {
-        files.emplace_back("-");
-    }
-
-    int exit_status = coreutils::exit_code::kSuccess;
-    for (const auto& path : files) {
-        if (auto res = process_file(path, opts); !res) {
-            coreutils::error_msg(prog, "{}", res.error());
-            exit_status = coreutils::exit_code::kFailure;
+    int status = 0;
+    for (std::string_view path : files) {
+        if (path == "-") {
+            process(std::cin, mode, *ranges, delim, only_delim, out_delim);
+        } else {
+            std::ifstream in{std::string(path)};
+            if (!in) {
+                std::println(stderr, "cut: {}: No such file or directory", path);
+                status = 1;
+                continue;
+            }
+            process(in, mode, *ranges, delim, only_delim, out_delim);
         }
     }
-
-    return exit_status;
+    return status;
 }

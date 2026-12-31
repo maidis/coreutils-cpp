@@ -1,32 +1,167 @@
-// sha256sum — compute and check SHA256 (256-bit) message digests (FIPS 180-4).
-#include "coreutils/digest_cli.hpp"
-#include "coreutils/hash.hpp"
-#include "coreutils/io.hpp"
+// sha256sum — compute and check FIPS 180-4 SHA-256 message digests.
+// C++26 showcase: std::rotr (<bit>), constexpr round constants, streaming compression.
 
 #include <array>
-#include <cerrno>
+#include <bit>
 #include <cstdint>
-#include <cstdio>
+#include <cstring>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <print>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+constexpr std::array<std::uint32_t, 64> kSha256K = {
+    0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
+    0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U, 0xc19bf174U,
+    0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU, 0x2de92c6fU, 0x4a7484aaU, 0x5cb0a9dcU, 0x76f988daU,
+    0x983e5152U, 0xa831c66dU, 0xb00327c8U, 0xbf597fc7U, 0xc6e00bf3U, 0xd5a79147U, 0x06ca6351U, 0x14292967U,
+    0x27b70a85U, 0x2e1b2138U, 0x4d2c6dfcU, 0x53380d13U, 0x650a7354U, 0x766a0abbU, 0x81c2c92eU, 0x92722c85U,
+    0xa2bfe8a1U, 0xa81a664bU, 0xc24b8b70U, 0xc76c51a3U, 0xd192e819U, 0xd6990624U, 0xf40e3585U, 0x106aa070U,
+    0x19a4c116U, 0x1e376c08U, 0x2748774cU, 0x34b0bcb5U, 0x391c0cb3U, 0x4ed8aa4aU, 0x5b9cca4fU, 0x682e6ff3U,
+    0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U,
+};
+
+class Sha256 {
+public:
+    void update(std::span<const std::uint8_t> data) noexcept {
+        bits_ += static_cast<std::uint64_t>(data.size()) * 8ULL;
+        std::size_t i = 0;
+        if (len_ > 0) {
+            const std::size_t take = std::min(64 - len_, data.size());
+            std::memcpy(buf_.data() + len_, data.data(), take);
+            len_ += take;
+            i += take;
+            if (len_ == 64) { compress(buf_.data()); len_ = 0; }
+        }
+        for (; i + 64 <= data.size(); i += 64) compress(data.data() + i);
+        if (i < data.size()) {
+            len_ = data.size() - i;
+            std::memcpy(buf_.data(), data.data() + i, len_);
+        }
+    }
+
+    std::string finalize_hex() noexcept {
+        const std::uint64_t total_bits = bits_;
+        std::array<std::uint8_t, 64> pad{};
+        pad[0] = 0x80;
+        const std::size_t pad_len = (len_ < 56) ? (56 - len_) : (120 - len_);
+        update(std::span(pad).first(pad_len));
+
+        std::array<std::uint8_t, 8> tail{};
+        for (int i = 0; i < 8; ++i) tail[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((total_bits >> ((7 - i) * 8)) & 0xFFU);
+        update(tail);
+
+        std::string hex;
+        hex.reserve(64);
+        for (std::uint32_t w : state_) hex += std::format("{:08x}", w);
+        return hex;
+    }
+
+private:
+    std::array<std::uint32_t, 8> state_{
+        0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
+        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U,
+    };
+    std::array<std::uint8_t, 64> buf_{};
+    std::size_t len_ = 0;
+    std::uint64_t bits_ = 0;
+
+    void compress(const std::uint8_t* block) noexcept {
+        std::array<std::uint32_t, 64> w{};
+        for (std::size_t i = 0; i < 16; ++i) {
+            w[i] = (static_cast<std::uint32_t>(block[i * 4 + 0]) << 24) |
+                   (static_cast<std::uint32_t>(block[i * 4 + 1]) << 16) |
+                   (static_cast<std::uint32_t>(block[i * 4 + 2]) << 8) |
+                   static_cast<std::uint32_t>(block[i * 4 + 3]);
+        }
+        for (std::size_t i = 16; i < 64; ++i) {
+            const std::uint32_t s0 = std::rotr(w[i - 15], 7) ^ std::rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const std::uint32_t s1 = std::rotr(w[i - 2], 17) ^ std::rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+
+        auto [a, b, c, d, e, f, g, h] = state_;
+        for (std::size_t i = 0; i < 64; ++i) {
+            const std::uint32_t S1 = std::rotr(e, 6) ^ std::rotr(e, 11) ^ std::rotr(e, 25);
+            const std::uint32_t ch = (e & f) ^ (~e & g);
+            const std::uint32_t t1 = h + S1 + ch + kSha256K[i] + w[i];
+            const std::uint32_t S0 = std::rotr(a, 2) ^ std::rotr(a, 13) ^ std::rotr(a, 22);
+            const std::uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+            const std::uint32_t t2 = S0 + maj;
+            h = g; g = f; f = e; e = d + t1;
+            d = c; c = b; b = a; a = t1 + t2;
+        }
+        state_[0] += a; state_[1] += b; state_[2] += c; state_[3] += d;
+        state_[4] += e; state_[5] += f; state_[6] += g; state_[7] += h;
+    }
+};
+
+std::string hash_stream(std::istream& in) {
+    Sha256 sha;
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        sha.update(std::span(reinterpret_cast<const std::uint8_t*>(buf.data()), static_cast<std::size_t>(in.gcount())));
+    }
+    return sha.finalize_hex();
+}
+
+} // namespace
 
 int main(int argc, char* argv[]) {
-    const coreutils::digest_cli::AlgorithmSpec spec{
-        .util_name = "sha256sum",
-        .algo_tag = "SHA256",
-        .default_bits = 256,
-        .variable_length = false,
-        .hash_stream = [](std::FILE* fp, std::size_t) -> std::expected<std::string, std::string> {
-            coreutils::hash::Sha256 hasher(/*is_224=*/false);
-            std::array<std::uint8_t, coreutils::io::kBufferSize> buf{};
-            while (true) {
-                const std::size_t n = std::fread(buf.data(), 1, buf.size(), fp);
-                if (n > 0) hasher.update(std::span<const std::uint8_t>(buf.data(), n));
-                if (n < buf.size()) {
-                    if (std::ferror(fp)) return std::unexpected(coreutils::io::errno_message(errno));
-                    break;
-                }
+    const std::span args(argv, static_cast<std::size_t>(argc));
+    bool check_mode = false;
+    std::vector<std::string_view> files;
+
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (arg == "--help") {
+            std::println("Usage: sha256sum [-c] [FILE]...\nCompute or check FIPS 180-4 SHA-256 digests.");
+            return 0;
+        }
+        if (arg == "-c" || arg == "--check") { check_mode = true; continue; }
+        files.push_back(arg);
+    }
+    if (files.empty()) files.push_back("-");
+
+    int status = 0;
+    if (check_mode) {
+        for (std::string_view list_path : files) {
+            std::ifstream fin;
+            std::istream* in = &std::cin;
+            if (list_path != "-") {
+                fin.open(std::string(list_path));
+                if (!fin) { std::println(stderr, "sha256sum: {}: No such file", list_path); return 1; }
+                in = &fin;
             }
-            return hasher.finalize_hex();
-        },
-    };
-    return coreutils::digest_cli::run_digest_utility(argc, argv, spec);
+            std::string line;
+            while (std::getline(*in, line)) {
+                if (line.size() < 67 || line[64] != ' ') continue;
+                const std::string expected = line.substr(0, 64);
+                const std::string target = line.substr(66);
+                std::ifstream tf(target, std::ios::binary);
+                if (!tf) { std::println("{}: FAILED open or read", target); status = 1; continue; }
+                const bool ok = (hash_stream(tf) == expected);
+                std::println("{}: {}", target, ok ? "OK" : "FAILED");
+                if (!ok) status = 1;
+            }
+        }
+        return status;
+    }
+
+    for (std::string_view path : files) {
+        if (path == "-") {
+            std::println("{}  -", hash_stream(std::cin));
+        } else {
+            std::ifstream in(std::string(path), std::ios::binary);
+            if (!in) { std::println(stderr, "sha256sum: {}: No such file", path); status = 1; continue; }
+            std::println("{}  {}", hash_stream(in), path);
+        }
+    }
+    return status;
 }

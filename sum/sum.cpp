@@ -1,25 +1,11 @@
-// sum — checksum and count the blocks in a file.
-//
-// Key C++26 & design highlights:
-// - Uses `coreutils::hash::BsdSum16` (`-r`, default: 16-bit rotating checksum
-//   with 1024-byte blocks formatted as `{:05d} {:5d}`) and
-//   `coreutils::hash::SysVSum16` (`-s/--sysv`: 16-bit folded sum with 512-byte
-//   blocks formatted as `{} {}`).
-// - High-throughput 64 KiB binary streaming via `coreutils::io` with exact
-//   GNU filename printing semantics (BSD prints filename when >1 files given;
-//   SysV prints filename whenever any file operand is given).
-
-#include "coreutils/args.hpp"
-#include "coreutils/hash.hpp"
-#include "coreutils/io.hpp"
-#include "coreutils/version.hpp"
+// sum — checksum and count the blocks in a file (BSD -r and SysV -s).
+// C++26 showcase: std::rotr (<bit>), std::array streaming I/O, std::println.
 
 #include <array>
-#include <cerrno>
-#include <cstddef>
+#include <bit>
 #include <cstdint>
-#include <cstdio>
-#include <format>
+#include <fstream>
+#include <iostream>
 #include <print>
 #include <span>
 #include <string>
@@ -28,147 +14,72 @@
 
 namespace {
 
-constexpr std::string_view kUtilName = "sum";
+std::pair<std::uint16_t, std::uint64_t> checksum_stream(std::istream& in, bool sysv) {
+    std::uint32_t acc = 0;
+    std::uint64_t bytes = 0;
+    std::array<char, 65536> buf{};
 
-enum OptId : int {
-    kHelp = 1000,
-    kVersion,
-};
-
-enum class SumAlgorithm {
-    Bsd,   // -r (default)
-    SysV,  // -s, --sysv
-};
-
-void print_help(std::string_view prog) {
-    std::println("Usage: {} [OPTION]... [FILE]...", prog);
-    std::println("Print checksum and block counts for each FILE.");
-    std::println("");
-    std::println("With no FILE, or when FILE is -, read standard input.");
-    std::println("");
-    std::println("  -r              use BSD sum algorithm (the default), use 1K blocks");
-    std::println("  -s, --sysv      use System V sum algorithm, use 512 bytes blocks");
-    std::println("      --help      display this help and exit");
-    std::println("      --version   output version information and exit");
-}
-
-template <typename Hasher>
-bool hash_stream(std::FILE* fp, Hasher& hasher, std::string_view prog, std::string_view path) {
-    std::array<std::uint8_t, coreutils::io::kBufferSize> buf{};
-    while (true) {
-        const std::size_t n = std::fread(buf.data(), 1, buf.size(), fp);
-        if (n > 0) {
-            hasher.update(std::span<const std::uint8_t>(buf.data(), n));
-        }
-        if (n < buf.size()) {
-            if (std::ferror(fp)) {
-                coreutils::error_msg(prog, "{}: {}", path, coreutils::io::errno_message(errno));
-                return false;
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        const auto n = static_cast<std::size_t>(in.gcount());
+        bytes += n;
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto b = static_cast<unsigned char>(buf[i]);
+            if (sysv) {
+                acc += b;
+            } else {
+                const auto r = std::rotr(static_cast<std::uint16_t>(acc), 1);
+                acc = static_cast<std::uint16_t>(r + b);
             }
-            break;
         }
     }
-    return true;
+
+    if (sysv) {
+        std::uint32_t r = (acc & 0xFFFFU) + (acc >> 16);
+        r = (r & 0xFFFFU) + (r >> 16);
+        return {static_cast<std::uint16_t>(r), (bytes + 511ULL) / 512ULL};
+    }
+    return {static_cast<std::uint16_t>(acc), (bytes + 1023ULL) / 1024ULL};
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    coreutils::io::init_stdio(true, true);
-    const std::string prog = coreutils::args::program_name(argc, argv, kUtilName);
+    const std::span args(argv, static_cast<std::size_t>(argc));
+    bool sysv = false;
+    std::vector<std::string_view> files;
 
-    constexpr std::array specs = {
-        coreutils::args::OptionSpec{'r', {}, coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'s', "sysv", coreutils::args::ArgRequirement::None},
-        coreutils::args::OptionSpec{'\0', "help", coreutils::args::ArgRequirement::None, kHelp},
-        coreutils::args::OptionSpec{'\0', "version", coreutils::args::ArgRequirement::None, kVersion},
-    };
-
-    auto parsed = coreutils::args::parse(argc, argv, specs);
-    if (!parsed) {
-        coreutils::error_msg(prog, "{}", parsed.error());
-        coreutils::print_try_help(prog);
-        return coreutils::exit_code::kFailure;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (arg == "--help") {
+            std::println("Usage: sum [-r | -s] [FILE]...\nPrint BSD (-r) or SysV (-s) 16-bit checksum and block count.");
+            return 0;
+        }
+        if (arg == "-r") { sysv = false; continue; }
+        if (arg == "-s" || arg == "--sysv") { sysv = true; continue; }
+        files.push_back(arg);
     }
 
-    SumAlgorithm algo = SumAlgorithm::Bsd;
-    for (const auto& opt : parsed->options) {
-        switch (opt.id) {
-            case kHelp:
-                print_help(prog);
-                return coreutils::exit_code::kSuccess;
-            case kVersion:
-                coreutils::print_version(kUtilName);
-                return coreutils::exit_code::kSuccess;
-            case 'r':
-                algo = SumAlgorithm::Bsd;
-                break;
-            case 's':
-                algo = SumAlgorithm::SysV;
-                break;
-            default:
-                break;
+    const bool implicit_stdin = files.empty();
+    if (implicit_stdin) files.push_back("-");
+
+    int status = 0;
+    for (std::string_view path : files) {
+        std::ifstream fin;
+        std::istream* in = &std::cin;
+        if (path != "-") {
+            fin.open(std::string(path), std::ios::binary);
+            if (!fin) { std::println(stderr, "sum: {}: No such file", path); status = 1; continue; }
+            in = &fin;
         }
-    }
-
-    const std::size_t explicit_count = parsed->operands.size();
-    std::vector<std::string> files = std::move(parsed->operands);
-    if (files.empty()) {
-        files.emplace_back("-");
-    }
-
-    int status = coreutils::exit_code::kSuccess;
-
-    for (const auto& file : files) {
-        if (file != "-" && coreutils::io::is_directory_path(file)) {
-            coreutils::error_msg(prog, "{}: Is a directory", file);
-            status = coreutils::exit_code::kFailure;
-            continue;
-        }
-
-        auto fp = coreutils::io::open_input(file, true);
-        if (!fp) {
-            coreutils::error_msg(prog, "{}", fp.error());
-            status = coreutils::exit_code::kFailure;
-            continue;
-        }
-
-        std::string line;
-        if (algo == SumAlgorithm::Bsd) {
-            coreutils::hash::BsdSum16 bsd;
-            if (!hash_stream(fp->get(), bsd, prog, file)) {
-                status = coreutils::exit_code::kFailure;
-                continue;
-            }
-            if (explicit_count > 1) {
-                line = std::format("{:05d} {:5d} {}\n", bsd.checksum(), bsd.blocks_1024(), file);
-            } else {
-                line = std::format("{:05d} {:5d}\n", bsd.checksum(), bsd.blocks_1024());
-            }
+        const auto [sum, blocks] = checksum_stream(*in, sysv);
+        const bool show_name = !implicit_stdin && (files.size() > 1 || sysv);
+        if (sysv) {
+            if (show_name) std::println("{} {} {}", sum, blocks, path);
+            else std::println("{} {}", sum, blocks);
         } else {
-            coreutils::hash::SysVSum16 sysv;
-            if (!hash_stream(fp->get(), sysv, prog, file)) {
-                status = coreutils::exit_code::kFailure;
-                continue;
-            }
-            if (explicit_count > 0) {
-                line = std::format("{} {} {}\n", sysv.checksum(), sysv.blocks_512(), file);
-            } else {
-                line = std::format("{} {}\n", sysv.checksum(), sysv.blocks_512());
-            }
-        }
-
-        auto w = coreutils::io::write_all(stdout, line);
-        if (!w) {
-            coreutils::error_msg(prog, "write error: {}", w.error());
-            return coreutils::exit_code::kFailure;
+            if (show_name) std::println("{:05} {:5} {}", sum, blocks, path);
+            else std::println("{:05} {:5}", sum, blocks);
         }
     }
-
-    if (std::fflush(stdout) != 0) {
-        coreutils::error_msg(prog, "write error: {}", coreutils::io::errno_message(errno));
-        return coreutils::exit_code::kFailure;
-    }
-
     return status;
 }
