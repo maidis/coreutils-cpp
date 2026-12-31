@@ -1,6 +1,6 @@
 # GNU Coreutils Differential Report — macos
 
-- **Generated:** 2026-12-30 23:26:41 UTC
+- **Generated:** 2026-12-31 22:00:12 UTC
 - **Platform:** `Darwin 24.6.0 (arm64)`
 - **Reference GNU Coreutils:** `ls (GNU coreutils) 9.12`
 - **Sandbox:** macOS Seatbelt kernel sandbox + POSIX rlimits
