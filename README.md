@@ -141,12 +141,74 @@ Read the feature-by-feature learning map in **[docs/CPP26_GUIDE.md](docs/CPP26_G
 
 ## Intentionally Deferred (Awaiting Future C++ Standards)
 
-These utilities rely on OS-specific syscalls or kernel subsystems that are outside the current C++26 Standard Library and are therefore intentionally left unimplemented to preserve 100% standard purity:
+These 44 utilities rely on OS-specific syscalls, kernel subsystems, or specialized domains outside the current C++26 Standard Library and are intentionally left unimplemented to preserve 100% standard purity.
 
-* **Process & Signal Management:** `env`, `kill`, `nice`, `nohup`, `printenv`, `stdbuf`, `timeout` *(no `std::process` / POSIX signals yet)*
-* **Users, Groups & Login Sessions:** `chgrp`, `chown`, `groups`, `id`, `logname`, `pinky`, `users`, `who`, `whoami` *(no standard user/session database)*
-* **Terminal, Kernel & Security Subsystems:** `arch`, `chcon`, `chroot`, `hostid`, `hostname`, `mkfifo`, `mknod`, `runcon`, `stty`, `sync`, `tty`, `uname`, `uptime` *(no standard `termios`/`uname`/SELinux/device APIs)*
-* **Aliases / Specialized Duplicates:** `dir`, `dircolors`, `vdir`, `sha1sum`, `sha224sum`, `sha384sum`, `sha512sum`, `b2sum`, `basenc`, `csplit`, `dd`, `install`, `pr`, `ptx`, `shred`
+If you **do** want to build them in C++ today using third-party libraries (prioritizing **Boost**, alongside widely-used C++ alternatives), here is the recommended mapping:
+
+### 1. Process, Environment & Signal Management
+* **Commands:** `env`, `kill`, `nice`, `nohup`, `printenv`, `stdbuf`, `timeout`
+* **Why deferred:** No `std::process`, POSIX signal handling, or full environment enumeration in C++26 yet.
+* **Boost (Primary):**
+  * [Boost.Process v2](https://www.boost.org/doc/libs/release/libs/process/) — `boost::process::v2::process`, `process_environment`, `environment::current()`, `process::terminate()`, `process::request_exit()`, `process::interrupt()` (`env`, `printenv`, `kill`, `timeout`, `nohup`).
+  * [Boost.Asio](https://www.boost.org/doc/libs/release/libs/asio/) — `boost::asio::steady_timer`, `boost::asio::signal_set` (`SIGHUP` ignore for `nohup`, deadlines for `timeout`), `boost::asio::readable_pipe` / `writable_pipe` (piped buffering control).
+* **Popular Alternatives:**
+  * [reproc](https://github.com/DaanDeMeyer/reproc) — `reproc::process::start()`, `reproc::process::stop()`, `reproc::options::env` (`env`, `timeout`, `kill`).
+  * [Qt Core (`QProcess`)](https://doc.qt.io/qt-6/qprocess.html) — `QProcess::start()`, `QProcess::setProcessEnvironment()`, `QProcessEnvironment::systemEnvironment()`, `QProcess::terminate()` / `kill()`.
+  * [POCO Foundation](https://pocoproject.org/docs/Poco.Process.html) — `Poco::Process::launch()`, `Poco::Process::kill()`, `Poco::Environment::get()`.
+
+### 2. Users, Groups & Login Sessions
+* **Commands:** `chgrp`, `chown`, `groups`, `id`, `logname`, `pinky`, `users`, `who`, `whoami`
+* **Why deferred:** Standard C++ has no portable OS user/group account or login-session database (`passwd`/`group`/`utmp`/Windows SID/ACL).
+* **Boost & Ecosystem:**
+  * Boost does not wrap OS user/group databases directly; [Boost.Filesystem](https://www.boost.org/doc/libs/release/libs/filesystem/) covers POSIX/Win32 permissions only, not ownership (`uid`/`gid`).
+* **Popular Alternatives:**
+  * [libuv](https://libuv.org/) — `uv_os_get_passwd()` (cross-platform username, `uid`, `gid`, home directory for `whoami`, `id`, `logname`).
+  * [glibmm (GLib C++)](https://gtkmm.gnome.org/) — `Glib::get_user_name()`, `Glib::get_real_name()`, `Glib::get_home_dir()`.
+  * [POCO Foundation](https://pocoproject.org/docs/Poco.Environment.html) — `Poco::Environment::nodeName()`, `Poco::Environment::osName()` (paired with POSIX `chown`/`getpwuid`/`getgrgid`/`getutxent` or Win32 `SetNamedSecurityInfoW`/`WTSEnumerateSessionsW` for `chown`, `chgrp`, `who`, `users`, `pinky`).
+
+### 3. Terminal, Kernel & Hardware Info
+* **Commands:** `arch`, `hostid`, `hostname`, `stty`, `tty`, `uname`, `uptime`
+* **Why deferred:** No standard `termios`, TTY detection, `uname`, or system uptime API in C++26.
+* **Boost (Primary):**
+  * [Boost.Asio](https://www.boost.org/doc/libs/release/libs/asio/) — `boost::asio::ip::host_name()` (`hostname`), `boost::asio::serial_port` & `serial_port_base::{baud_rate, character_size, flow_control}` (serial/line settings for `stty`).
+  * [Boost.Predef](https://www.boost.org/doc/libs/release/libs/predef/) — `BOOST_ARCH_*`, `BOOST_OS_*` (compile-time architecture/OS identification for `arch`, `uname`).
+* **Popular Alternatives:**
+  * [libuv](https://libuv.org/) — `uv_os_uname()`, `uv_os_gethostname()`, `uv_uptime()`, `uv_guess_handle()` (`uname`, `arch`, `hostname`, `uptime`, `tty`).
+  * [Qt Core (`QSysInfo`)](https://doc.qt.io/qt-6/qsysinfo.html) — `QSysInfo::currentCpuArchitecture()`, `QSysInfo::kernelType()`, `QSysInfo::kernelVersion()`, `QSysInfo::machineHostName()`.
+  * [FTXUI](https://github.com/ArthurSonzogni/FTXUI) / [ncurses](https://invisible-island.net/ncurses/) / [replxx](https://github.com/AmokHuginnsson/replxx) — terminal raw/cooked mode, TTY checks, and window dimensions (`stty`, `tty`).
+
+### 4. Low-Level Filesystem Sync, Pipes, Device Nodes & SELinux
+* **Commands:** `chcon`, `chroot`, `mkfifo`, `mknod`, `runcon`, `sync`
+* **Why deferred:** Kernel-level storage barriers (`fsync`/`sync`), special filesystem nodes, root-jailing, and Linux SELinux xattrs are outside `std::filesystem`.
+* **Boost (Primary):**
+  * [Boost.Interprocess](https://www.boost.org/doc/libs/release/libs/interprocess/) — `boost::interprocess::message_queue`, `mapped_region::flush()` (portable IPC and flush primitives analogous to `mkfifo` and `sync`).
+  * [Boost.IOStreams](https://www.boost.org/doc/libs/release/libs/iostreams/) — `boost::iostreams::file_descriptor_sink`, `mapped_file_sink`.
+* **Popular Alternatives:**
+  * [LLFIO (Low-Level File I/O, P1031)](https://ned14.github.io/llfio/) — `llfio::file_handle::barrier()` (`fsync`/`fdatasync`/`FlushFileBuffers` for `sync`) and `llfio::pipe_handle::pipe()` (`mkfifo`).
+  * [libuv](https://libuv.org/) — `uv_fs_fsync()`, `uv_fs_fdatasync()` (`sync`).
+  * [libselinux](https://github.com/SELinuxProject/selinux) — `getfilecon()`, `setfilecon()`, `getcon()`, `setexeccon()` (`chcon`, `runcon`).
+
+### 5. Additional Cryptographic Hashes & Encodings *(plus arbitrary-precision math)*
+* **Commands:** `sha1sum`, `sha224sum`, `sha384sum`, `sha512sum`, `b2sum`, `basenc` *(omitted as specialized variants alongside our `md5sum`, `sha256sum`, `base32`, `base64` examples)*
+* **Boost (Primary):**
+  * [Boost.UUID](https://www.boost.org/doc/libs/release/libs/uuid/) — `boost::uuids::detail::sha1` (`sha1sum`).
+  * [Boost.Beast](https://www.boost.org/doc/libs/release/libs/beast/) — `boost::beast::detail::base64::encode()` / `decode()` (`basenc`).
+  * [Boost.Multiprecision](https://www.boost.org/doc/libs/release/libs/multiprecision/) — `boost::multiprecision::cpp_int`, `miller_rabin_test()` (extends `factor` and `expr` beyond 64-bit).
+* **Popular Alternatives:**
+  * [Botan](https://botan.randombit.net/) — `Botan::HashFunction::create("SHA-512")` / `"BLAKE2b"`, `Botan::base32_encode()`, `Botan::hex_encode()`.
+  * [Crypto++](https://www.cryptopp.com/) — `CryptoPP::SHA1`, `SHA224`, `SHA384`, `SHA512`, `BLAKE2b`, `Base32Encoder`, `HexEncoder`.
+  * [OpenSSL (`libcrypto`)](https://www.openssl.org/) — `EVP_DigestInit_ex()`, `EVP_sha512()`, `EVP_blake2b512()`, `EVP_EncodeBlock()`.
+  * [libsodium](https://libsodium.gitbook.io/doc/) — `crypto_generichash_blake2b_init()` / `update()` / `final()`, `sodium_bin2base64()`.
+
+### 6. Specialized Text, Block I/O & Formatting Tools
+* **Commands:** `csplit`, `dd`, `dir`, `dircolors`, `install`, `pr`, `ptx`, `shred`, `vdir`
+* **Boost (Primary):**
+  * [Boost.Regex](https://www.boost.org/doc/libs/release/libs/regex/) — `boost::regex`, `boost::regex_search()` (full POSIX BRE/ERE & high-speed matching for `csplit`, `ptx`).
+  * [Boost.Filesystem](https://www.boost.org/doc/libs/release/libs/filesystem/) & [Boost.Random](https://www.boost.org/doc/libs/release/libs/random/) — `boost::filesystem::copy_file()`, `permissions()` (`dir`, `vdir`, `install`), `boost::random::random_device` (multi-pass overwrite data for `shred`).
+* **Popular Alternatives:**
+  * [RE2](https://github.com/google/re2) (`re2::RE2::PartialMatch()`, `RE2::FindAndConsume()`) or [PCRE2](https://github.com/PCRE2Project/pcre2) — linear-time regex engines for `csplit` and `ptx`.
+  * [LLFIO](https://ned14.github.io/llfio/) — `llfio::file_handle::read()` / `write()` with `caching::none` (`O_DIRECT`) and `barrier()` (`dd`, `shred`).
+  * [{fmt}](https://github.com/fmtlib/fmt) — `fmt::styled()`, `fmt::fg()`, `fmt::print()` (ANSI color styling & layout for `dir`, `vdir`, `dircolors`, `pr`).
 
 ---
 
