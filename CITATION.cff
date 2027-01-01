@@ -8,7 +8,7 @@ authors:
 repository-code: "https://github.com/maidis/coreutils-cpp"
 url: "https://maidis.github.io/coreutils-cpp/"
 license: BSL-1.0
-version: "3.4.0"
+version: "3.4.1"
 keywords:
   - cpp26
   - modern-cpp

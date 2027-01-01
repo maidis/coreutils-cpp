@@ -1,7 +1,7 @@
-SUMMARY="Textbook Modern C++26 & Standard Library implementations of 63 Core Utilities"
+SUMMARY="Textbook Modern C++26 & Standard Library implementations of 66 Core Utilities"
 DESCRIPTION="A textbook showcase of Modern C++26 and the C++ Standard Library (std), \
-expressed through 63 standalone, single-file, zero-dependency implementations of classic \
-UNIX Core Utilities (zero #ifdef, zero OS headers)."
+expressed through 66 standalone, single-file, zero-dependency implementations of classic \
+UNIX Core Utilities (zero #ifdef, zero OS headers, zero reinterpret_cast)."
 HOMEPAGE="https://github.com/maidis/coreutils-cpp"
 COPYRIGHT="2024-2026 Anil Ozbek"
 LICENSE="Boost v1.0"
