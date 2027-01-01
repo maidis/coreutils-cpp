@@ -116,6 +116,17 @@ HTML_TEMPLATE = r"""<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>coreutils-cpp — Modern C++26 Standard Library Book</title>
   <meta name="description" content="Interactive textbook showcase of 66 standalone, single-file, zero-dependency ISO C++26 Core Utilities.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="coreutils-cpp — Modern C++26 Standard Library Book">
+  <meta property="og:description" content="66 standalone, single-file UNIX Core Utilities in pure ISO C++26 — 0 #ifdef, 0 OS headers, 0 external deps, 0 reinterpret_cast, 43 compile-time static_asserts.">
+  <meta property="og:url" content="https://maidis.github.io/coreutils-cpp/">
+  <meta property="og:image" content="https://maidis.github.io/coreutils-cpp/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="coreutils-cpp — Modern C++26 Standard Library Book">
+  <meta name="twitter:description" content="66 standalone, single-file UNIX Core Utilities in pure ISO C++26 — 0 #ifdef, 0 OS headers, 0 external deps, 43 static_asserts.">
+  <meta name="twitter:image" content="https://maidis.github.io/coreutils-cpp/social-preview.png">
   <script>
     (function () {
       try {
@@ -423,6 +434,8 @@ HTML_TEMPLATE = r"""<!doctype html>
             <option value="solarized-light">Theme: Solarized Light</option>
           </select>
           <a class="btn btn-primary" href="https://github.com/maidis/coreutils-cpp">GitHub Repo</a>
+          <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/blog/pure-cpp26-coreutils-field-report.md">Field Report</a>
+          <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/blog/legacy-cpp-vs-modern-cpp26.md">Legacy vs C++26</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/CPP26_GUIDE.md">Learning Guide</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/PERFORMANCE.md">Benchmarks</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/releases">Releases</a>
@@ -857,6 +870,9 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "index.html").write_text(page, encoding="utf-8")
     (args.out / ".nojekyll").write_text("", encoding="utf-8")
+    social_src = args.repo / "docs" / "assets" / "social-preview.png"
+    if social_src.exists():
+        (args.out / "social-preview.png").write_bytes(social_src.read_bytes())
     print(f"Generated interactive C++26 book at {args.out / 'index.html'} ({len(items)} utilities, {total_asserts} static_asserts)")
     return 0
 

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: "coreutils-cpp: Pure Standard C++26 Core Utilities"
+message: "If you reference coreutils-cpp in a course, paper, or technical article, please cite it as below."
+type: software
+authors:
+  - alias: maidis
+    name: "Anıl Özbek"
+repository-code: "https://github.com/maidis/coreutils-cpp"
+url: "https://maidis.github.io/coreutils-cpp/"
+license: BSL-1.0
+version: "3.4.0"
+keywords:
+  - cpp26
+  - modern-cpp
+  - coreutils
+  - standard-library
+  - constexpr
+  - educational
+  - unix
+  - haiku-os

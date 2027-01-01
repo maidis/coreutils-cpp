@@ -1,0 +1,26 @@
+name: Utility Improvement or C++26 Proposal
+description: Suggest a cleaner C++26 idiom, a missing everyday POSIX/GNU flag, or a new pure-STD utility
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Reminder:** `coreutils-cpp` is a textbook showcase of **100% pure ISO Standard C++26**:
+        - Zero `#ifdef` / `#if` / `#pragma`
+        - Zero OS headers (`<unistd.h>`, `<windows.h>`, `<sys/*>`, etc.)
+        - Zero external dependencies & zero `reinterpret_cast`
+        - Single standalone `.cpp` file (~15–250 lines)
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to improve or add?
+      placeholder: "Describe the utility, C++26 feature, or flag improvement..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: purity
+    attributes:
+      label: Pure Standard C++26 Check
+      options:
+        - label: This can be implemented using exclusively ISO Standard C++26 (no OS syscalls or #ifdefs).
+          required: true

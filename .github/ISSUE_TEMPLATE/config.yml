@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Interactive C++26 Book (GitHub Pages)
+    url: https://maidis.github.io/coreutils-cpp/
+    about: Browse all 66 standalone C++26 utilities with syntax highlighting and Compiler Explorer links.
+  - name: C++26 Learning Guide & Feature Convergence Matrix
+    url: https://github.com/maidis/coreutils-cpp/blob/main/docs/CPP26_GUIDE.md
+    about: 3-level learning path and cross-stdlib C++26 feature tracker.

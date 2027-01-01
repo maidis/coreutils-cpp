@@ -6,6 +6,7 @@ on:
     paths:
       - '*/*.cpp'
       - 'docs/build_site.py'
+      - 'docs/assets/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
