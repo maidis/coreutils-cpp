@@ -206,5 +206,5 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           gh release create "${TAG}" release-assets/* \
             --title "coreutils-cpp ${TAG}" \
-            --notes "Textbook Modern C++26 & Standard Library showcase — 63 self-contained, single-file, zero-dependency coreutils." \
+            --notes "Textbook Modern C++26 & Standard Library showcase — 63 self-contained, single-file, zero-dependency coreutils for Linux, macOS, Windows, and Haiku OS." \
             --verify-tag || gh release upload "${TAG}" release-assets/* --clobber
