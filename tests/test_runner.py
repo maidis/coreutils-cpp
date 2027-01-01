@@ -211,6 +211,88 @@ def main() -> int:
         r.check(r.run("md5sum", [str(h_file)]).stdout.startswith(hashlib.md5(b"hello\n").hexdigest().encode()), "md5sum")
         r.check(r.run("sha256sum", [str(h_file)]).stdout.startswith(hashlib.sha256(b"hello\n").hexdigest().encode()), "sha256sum")
 
+        # 6. Edge Cases: Empty inputs (0 bytes)
+        empty_f = tmp / "empty.bin"
+        empty_f.write_bytes(b"")
+        r.check(r.run("cat", [str(empty_f)]).stdout == b"", "empty:cat")
+        r.check(r.run("tac", [str(empty_f)]).stdout == b"", "empty:tac")
+        r.check(r.run("head", [str(empty_f)]).stdout == b"", "empty:head")
+        r.check(r.run("tail", [str(empty_f)]).stdout == b"", "empty:tail")
+        r.check(r.run("wc", ["-l", "-w", "-c"], stdin=b"").stdout.split() == [b"0", b"0", b"0"], "empty:wc")
+        r.check(r.run("sort", stdin=b"").stdout == b"", "empty:sort")
+        r.check(r.run("uniq", stdin=b"").stdout == b"", "empty:uniq")
+        r.check(r.run("base64", [str(empty_f)]).stdout == b"", "empty:base64")
+        r.check(r.run("base32", [str(empty_f)]).stdout == b"", "empty:base32")
+        r.check(r.run("cksum", [str(empty_f)]).stdout.startswith(b"4294967295 0"), "empty:cksum")
+        r.check(r.run("md5sum", [str(empty_f)]).stdout.startswith(b"d41d8cd98f00b204e9800998ecf8427e"), "empty:md5sum")
+        r.check(
+            r.run("sha256sum", [str(empty_f)]).stdout.startswith(
+                b"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ),
+            "empty:sha256sum",
+        )
+
+        # 7. Edge Cases: Files without trailing newline
+        r.check(r.run("wc", ["-l", "-w", "-c"], stdin=b"alpha beta").stdout.split() == [b"0", b"2", b"10"], "nonl:wc")
+        r.check(norm(r.run("head", ["-n", "1"], stdin=b"only").stdout) == b"only", "nonl:head")
+        r.check(norm(r.run("tail", ["-n", "1"], stdin=b"a\nb").stdout) == b"b", "nonl:tail")
+        r.check(norm(r.run("sort", stdin=b"b\na").stdout) == b"a\nb\n", "nonl:sort")
+        r.check(norm(r.run("uniq", stdin=b"x\nx").stdout) == b"x\n", "nonl:uniq")
+
+        # 8. Edge Cases: Binary data integrity & checksum verification (-c)
+        all_256 = bytes(range(256))
+        bin_f = tmp / "all256.bin"
+        bin_f.write_bytes(all_256)
+        bin_cp = tmp / "all256_copy.bin"
+        r.check(r.run("cp", [str(bin_f), str(bin_cp)]).returncode == 0 and bin_cp.read_bytes() == all_256, "bin:cp")
+        r.check(
+            r.run("md5sum", [str(bin_f)]).stdout.startswith(hashlib.md5(all_256).hexdigest().encode()),
+            "bin:md5sum",
+        )
+        sha_line = r.run("sha256sum", [str(bin_f)]).stdout
+        r.check(sha_line.startswith(hashlib.sha256(all_256).hexdigest().encode()), "bin:sha256sum")
+        sha_manifest = tmp / "manifest.sha256"
+        sha_manifest.write_bytes(sha_line)
+        r.check(r.run("sha256sum", ["-c", str(sha_manifest)]).returncode == 0, "bin:sha256sum:-c")
+        r.check(r.run("od", ["-An", "-tx1"], stdin=b"\x00\x7f\xff").stdout.strip() == b"00 7f ff", "bin:od")
+
+        no_lf_bin = bytes(b for b in range(256) if b != 10)
+        no_lf_f = tmp / "nolf.bin"
+        no_lf_f.write_bytes(no_lf_bin)
+        b64_bin_enc = r.run("base64", ["-w", "0", str(no_lf_f)]).stdout
+        r.check(b64_bin_enc == base64.b64encode(no_lf_bin), "bin:base64:enc")
+        r.check(r.run("base64", ["-d"], stdin=b64_bin_enc).stdout == no_lf_bin, "bin:base64:dec")
+        b32_bin_enc = r.run("base32", ["-w", "0", str(no_lf_f)]).stdout
+        r.check(b32_bin_enc == base64.b32encode(no_lf_bin), "bin:base32:enc")
+        r.check(r.run("base32", ["-d"], stdin=b32_bin_enc).stdout == no_lf_bin, "bin:base32:dec")
+        r.check(r.run("cat", [str(no_lf_f)]).stdout == no_lf_bin, "bin:cat")
+
+        # 9. Edge Cases: printf std::vformat specifiers
+        r.check(norm(r.run("printf", ["%5s|%-5s|%.2s\n", "hi", "hi", "hello"]).stdout) == b"   hi|hi   |he\n", "printf:str")
+        r.check(norm(r.run("printf", ["%#x %X %o %u\n", "255", "255", "8", "42"]).stdout) == b"0xff FF 10 42\n", "printf:int")
+        r.check(norm(r.run("printf", ["%.2f %+d\n", "3.14159", "7"]).stdout) == b"3.14 +7\n", "printf:float")
+        r.check(norm(r.run("printf", ["%b", r"a\nb\cIGNORED"]).stdout) == b"a\nb", "printf:%b")
+
+        # 10. Edge Cases: '--' option terminator & error diagnostics
+        dash_f = tmp / "-dashfile.txt"
+        dash_f.write_bytes(b"dash-ok\n")
+        r.check(norm(r.run("cat", ["--", str(dash_f)]).stdout) == b"dash-ok\n", "dash:cat")
+        r.check(r.run("basename", ["--", "-foo"]).stdout.strip() == b"-foo", "dash:basename")
+        r.check(r.run("rm", ["--", str(dash_f)]).returncode == 0 and not dash_f.exists(), "dash:rm")
+
+        missing = str(tmp / "does_not_exist.txt")
+        for u in ("cat", "stat", "wc", "cksum", "md5sum", "sha256sum"):
+            res = r.run(u, [missing])
+            r.check(res.returncode != 0 and len(res.stderr) > 0, f"err:missing:{u}")
+
+        r.check(r.run("sleep", ["not_a_number"]).returncode != 0, "err:sleep")
+        r.check(r.run("factor", ["not_a_number"]).returncode != 0, "err:factor")
+        r.check(r.run("date", ["-d", "not-a-date"]).returncode != 0, "err:date")
+        r.check(r.run("base64", ["-d"], stdin=b"!!!").returncode != 0, "err:base64")
+        r.check(r.run("base32", ["-d"], stdin=b"1890").returncode != 0, "err:base32")
+        r.check(r.run("expr", ["1", "/", "0"]).returncode != 0, "err:expr:div0")
+        r.check(r.run("tsort", stdin=b"a b\nb a\n").returncode != 0, "err:tsort:cycle")
+
         print(f"coreutils-cpp C++26 test summary: {r.passed} passed, {r.failed} failed.")
         return 0 if r.failed == 0 else 1
 

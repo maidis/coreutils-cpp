@@ -1,5 +1,5 @@
 // base64 — RFC 4648 Base64 encode/decode.
-// C++26 showcase: consteval 256-entry decode LUT, std::expected, std::from_chars, std::span.
+// C++26 showcase: consteval decode LUT, constexpr std::string & std::expected self-tests, monadic error handling.
 
 #include <algorithm>
 #include <array>
@@ -29,7 +29,7 @@ consteval std::array<std::int8_t, 256> make_decode_lut() {
 
 constexpr auto kDecodeLut = make_decode_lut();
 
-std::string encode(std::string_view in, std::size_t wrap) {
+constexpr std::string encode(std::string_view in, std::size_t wrap) {
     std::string raw;
     raw.reserve(((in.size() + 2) / 3) * 4);
     for (std::size_t i = 0; i < in.size(); i += 3) {
@@ -53,7 +53,7 @@ std::string encode(std::string_view in, std::size_t wrap) {
     return wrapped;
 }
 
-std::expected<std::string, std::string> decode(std::string_view in, bool ignore_garbage) {
+constexpr std::expected<std::string, std::string> decode(std::string_view in, bool ignore_garbage) {
     std::string out;
     out.reserve((in.size() / 4) * 3);
     std::uint32_t acc = 0;
@@ -74,6 +74,12 @@ std::expected<std::string, std::string> decode(std::string_view in, bool ignore_
     }
     return out;
 }
+
+// Compile-time RFC 4648 self-verification using constexpr std::string & std::expected.
+static_assert(encode("", 0).empty());
+static_assert(encode("foobar", 0) == "Zm9vYmFy");
+static_assert(decode("Zm9vYmFy", false) == "foobar");
+static_assert(!decode("!!!", false).has_value());
 
 } // namespace
 
@@ -116,12 +122,18 @@ int main(int argc, char* argv[]) {
 
     const std::string data((std::istreambuf_iterator<char>(*in)), std::istreambuf_iterator<char>());
     if (do_decode) {
-        auto out = decode(data, ignore_garbage);
-        if (!out) { std::println(stderr, "base64: {}", out.error()); return 1; }
-        std::cout.write(out->data(), static_cast<std::streamsize>(out->size()));
-    } else {
-        const std::string out = encode(data, wrap);
-        std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+        return decode(data, ignore_garbage)
+            .transform([](const std::string& out) {
+                std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+                return 0;
+            })
+            .or_else([](std::string_view err) -> std::expected<int, std::string> {
+                std::println(stderr, "base64: {}", err);
+                return 1;
+            })
+            .value();
     }
+    const std::string out = encode(data, wrap);
+    std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
     return 0;
 }

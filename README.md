@@ -1,17 +1,49 @@
 # coreutils-cpp
 
+[![CI (Pure C++26)](https://github.com/maidis/coreutils-cpp/actions/workflows/ci.yml/badge.svg)](https://github.com/maidis/coreutils-cpp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/maidis/coreutils-cpp)](https://github.com/maidis/coreutils-cpp/releases)
+[![C++26](https://img.shields.io/badge/C%2B%2B-26%20Pure%20STD-blue.svg)](docs/CPP26_GUIDE.md)
+[![License: BSL-1.0](https://img.shields.io/badge/License-BSL%201.0-brightgreen.svg)](LICENSE)
+
 **A textbook showcase of Modern C++26 and the C++ Standard Library (`std`), expressed through classic UNIX Core Utilities.**
 
-This repository is **not** a bloated drop-in GNU clone. Every utility here is a **completely self-contained, single `.cpp` file** (13–232 lines, average ~107 lines) written using **only the C++26 Standard Library** — with:
+This repository is **not** a bloated drop-in GNU clone. Every utility here is a **completely self-contained, single `.cpp` file** (13–242 lines, average ~110 lines) written using **only the C++26 Standard Library** — with:
 
 * **Zero external libraries** (no Boost, no third-party dependencies)
 * **Zero OS-specific headers** (no `<unistd.h>`, no `<windows.h>`, no `<sys/*>`)
 * **Zero `#ifdef` platform hacks** (identical code compiles on Linux, macOS, and Windows)
 * **Zero shared framework boilerplate** — open any `.cpp` file and compile it directly in one command!
+* **Compile-time `static_assert` self-verification** — CRC-32, MD5, SHA-256, Base64, Base32, and 64-bit Mersenne primality proofs run at *compile time*!
 
 > Utilities that genuinely require OS-specific syscalls (`chown`, `kill`, `stty`, `who`, `uname`, `tty`, `chroot`, `mknod`, etc.) are intentionally left out until future C++ standards provide clean standard abstractions for them.
 >
 > *(Looking for the earlier 107-utility GNU-compatibility experiment? It remains preserved in git tag [`v2.1.0`](https://github.com/maidis/coreutils-cpp/tree/v2.1.0).)*
+
+---
+
+## A Taste of Modern C++26
+
+Compile-time FIPS 180-4 SHA-256 & portable endianness in [sha256sum/sha256sum.cpp](sha256sum/sha256sum.cpp):
+
+```cpp
+constexpr std::uint32_t load_be32(const std::uint8_t* p) noexcept {
+    const auto v = std::bit_cast<std::uint32_t>(std::array{p[0], p[1], p[2], p[3]});
+    return (std::endian::native == std::endian::little) ? std::byteswap(v) : v;
+}
+
+// Verified by the compiler itself before the binary is even linked:
+static_assert(sha256_of("")    == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+static_assert(sha256_of("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+```
+
+Compile-time `consteval` CRC-32 lookup table & self-test in [cksum/cksum.cpp](cksum/cksum.cpp):
+
+```cpp
+consteval std::array<std::uint32_t, 256> make_posix_crc32_table() { /* ... */ }
+constexpr auto kCrcTable = make_posix_crc32_table();
+
+static_assert(crc32_of("hello\n") == std::pair<std::uint32_t, std::uint64_t>{3015617425U, 6ULL});
+```
 
 ---
 
@@ -36,7 +68,7 @@ cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure
 ```
 
-Read the feature-by-feature learning map in **[docs/CPP26_GUIDE.md](docs/CPP26_GUIDE.md)**.
+Read the 3-level learning path, feature index, and `import std;` preview in **[docs/CPP26_GUIDE.md](docs/CPP26_GUIDE.md)**.
 
 ---
 
@@ -46,7 +78,7 @@ Read the feature-by-feature learning map in **[docs/CPP26_GUIDE.md](docs/CPP26_G
 | --- | --- | --- |
 | **Suite Coverage** | **63 / 107 (~59%)** | Pure Standard C++26 utilities; 44 OS-dependent/alias tools intentionally deferred |
 | **Average GNU Compatibility (Implemented 63)** | **~78%** | Estimated option & behavior parity against GNU Coreutils 9.x (everyday flags vs full GNU spec) |
-| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external dependencies across all 6,768 lines |
+| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external dependencies across all 6,929 lines (enforced in CI) |
 
 > *How `GNU Compat.` is estimated:* Each percentage reflects how much of the original GNU Coreutils 9.x command's option surface and behavior is covered by the standalone C++26 example. Core everyday POSIX/GNU flags are implemented; exotic OS-specific or GNU-only flags (e.g., SELinux `--context`, `--reflink`, `--backup=numbered`, `tail -f`, local timezone DB) are intentionally omitted to keep every file concise and readable.
 
@@ -62,9 +94,9 @@ Read the feature-by-feature learning map in **[docs/CPP26_GUIDE.md](docs/CPP26_G
 | [false](false/false.cpp) | 13 | 100% | Minimal `<print>`, `<cstdlib>` |
 | [yes](yes/yes.cpp) | 35 | 100% | `std::span`, `std::views::drop`, page-buffered output |
 | [echo](echo/echo.cpp) | 110 | 95% | `std::span`, `std::string_view`, escape sequence decoding (`-n`, `-e`, `-E`) |
-| [sleep](sleep/sleep.cpp) | 84 | 95% | `std::chrono::duration<double>`, `std::this_thread::sleep_for`, C++26 `concept` + `if constexpr` |
+| [sleep](sleep/sleep.cpp) | 88 | 95% | `std::chrono::duration<double>`, `std::this_thread::sleep_for`, C++26 `concept` + dependent `if constexpr` |
 | [nproc](nproc/nproc.cpp) | 40 | 90% | `std::thread::hardware_concurrency`, `std::from_chars` (`--all`, `--ignore`) |
-| [printf](printf/printf.cpp) | 203 | 75% | `std::from_chars`, `std::string_view`, format-string reuse (`%s/%d/%u/%o/%x/%f/%c/%b`) |
+| [printf](printf/printf.cpp) | 242 | 75% | Pure `std::vformat` + `std::make_format_args` (zero `snprintf`), `std::from_chars`, `%s/%d/%u/%o/%x/%f/%c/%b` |
 
 ### Path & Filesystem (`std::filesystem`) (23 — Avg. ~75% GNU Compat.)
 
@@ -123,19 +155,19 @@ Read the feature-by-feature learning map in **[docs/CPP26_GUIDE.md](docs/CPP26_G
 
 | Utility | Lines | GNU Compat. | Key C++26 / `std` Features Demonstrated |
 | --- | ---: | ---: | --- |
-| [sum](sum/sum.cpp) | 85 | 100% | `std::rotr` (`<bit>`), exact BSD (`-r`) & SysV (`-s`) 16-bit checksums |
+| [sum](sum/sum.cpp) | 109 | 100% | `constexpr` `std::rotr` (`<bit>`) + `static_assert` vectors, BSD (`-r`) & SysV (`-s`) checksums |
 | [tsort](tsort/tsort.cpp) | 88 | 95% | Kahn's topological sort + cycle detection (`std::unordered_map`, `std::deque`) |
-| [base64](base64/base64.cpp) | 127 | 95% | `consteval` 256-entry decode LUT, `std::expected`, RFC 4648 (`-d`, `-i`, `-w`) |
-| [base32](base32/base32.cpp) | 125 | 95% | `consteval` decode LUT, bit-stream packing, RFC 4648 (`-d`, `-i`, `-w`) |
+| [base64](base64/base64.cpp) | 139 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, monadic `.transform`/`.or_else` (`-d`, `-i`, `-w`) |
+| [base32](base32/base32.cpp) | 137 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, bit-stream packing (`-d`, `-i`, `-w`) |
 | [expr](expr/expr.cpp) | 210 | 90% | Recursive-descent parser, `std::expected`, `std::regex`, `std::from_chars` |
 | [seq](seq/seq.cpp) | 108 | 85% | `std::from_chars`, dynamic `std::format` width/precision (`-w`, `-s`) |
-| [factor](factor/factor.cpp) | 156 | 85% | Deterministic 64-bit Miller-Rabin + Pollard's rho, `std::gcd`, portable 64-bit `mul_mod` (`-h`) |
-| [cksum](cksum/cksum.cpp) | 86 | 75% | `consteval` compile-time POSIX CRC-32 table generation |
-| [md5sum](md5sum/md5sum.cpp) | 166 | 70% | `std::rotl` (`<bit>`), `constexpr` constants, pure RFC 1321 MD5 (`-c`) |
-| [sha256sum](sha256sum/sha256sum.cpp) | 167 | 70% | `std::rotr` (`<bit>`), `constexpr` constants, pure FIPS 180-4 SHA-256 (`-c`) |
+| [factor](factor/factor.cpp) | 161 | 85% | `constexpr` deterministic Miller-Rabin (`static_assert` Mersenne $M_{61}$) + Pollard's rho, `std::gcd` (`-h`) |
+| [cksum](cksum/cksum.cpp) | 109 | 75% | `consteval` POSIX CRC-32 LUT + `constexpr` streaming engine + `static_assert` vectors |
+| [md5sum](md5sum/md5sum.cpp) | 187 | 70% | `constexpr` RFC 1321 MD5 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotl` (`-c`) |
+| [sha256sum](sha256sum/sha256sum.cpp) | 186 | 70% | `constexpr` FIPS 180-4 SHA-256 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotr` (`-c`) |
 | [numfmt](numfmt/numfmt.cpp) | 132 | 55% | SI/IEC human-readable scaling, `std::expected`, `std::format` (`--from`, `--to`, `--padding`) |
 | [od](od/od.cpp) | 130 | 55% | Hex/octal/decimal/char binary dumper with `std::format` (`-A`, `-t`, `-j`, `-N`) |
-| [date](date/date.cpp) | 142 | 40% | Pure `<chrono>` (`sys_days`, `year_month_day`, `weekday`, `hh_mm_ss` — zero `localtime`/`timegm`!) |
+| [date](date/date.cpp) | 144 | 40% | Pure `<chrono>` (`sys_days`, `year_month_day`, `weekday`, `hh_mm_ss`) + monadic `std::expected` |
 
 ---
 

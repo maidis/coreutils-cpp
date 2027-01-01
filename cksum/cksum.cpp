@@ -1,5 +1,5 @@
 // cksum — print POSIX CRC-32 checksum and byte count of each file.
-// C++26 showcase: consteval compile-time CRC-32 table generation, std::array, std::println.
+// C++26 showcase: consteval CRC-32 LUT, constexpr streaming engine, compile-time static_assert verification.
 
 #include <array>
 #include <cstdint>
@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -27,25 +28,47 @@ consteval std::array<std::uint32_t, 256> make_posix_crc32_table() {
 
 constexpr auto kCrcTable = make_posix_crc32_table();
 
-std::pair<std::uint32_t, std::uint64_t> crc32_stream(std::istream& in) {
-    std::uint32_t crc = 0;
-    std::uint64_t bytes = 0;
-    std::array<char, 65536> buf{};
-
-    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
-        const auto n = static_cast<std::size_t>(in.gcount());
-        bytes += n;
-        for (std::size_t i = 0; i < n; ++i) {
-            const auto b = static_cast<unsigned char>(buf[i]);
-            crc = (crc << 8) ^ kCrcTable[((crc >> 24) ^ b) & 0xFFU];
+class PosixCrc32 {
+public:
+    constexpr void update(std::span<const char> data) noexcept {
+        bytes_ += data.size();
+        for (char ch : data) {
+            const auto b = static_cast<unsigned char>(ch);
+            crc_ = (crc_ << 8) ^ kCrcTable[((crc_ >> 24) ^ b) & 0xFFU];
         }
     }
 
-    // POSIX appends the byte length in little-endian base-256 digits, then complements.
-    for (std::uint64_t len = bytes; len > 0; len >>= 8) {
-        crc = (crc << 8) ^ kCrcTable[((crc >> 24) ^ (len & 0xFFU)) & 0xFFU];
+    [[nodiscard]] constexpr std::pair<std::uint32_t, std::uint64_t> finish() const noexcept {
+        // POSIX appends the byte length in little-endian base-256 digits, then complements.
+        std::uint32_t crc = crc_;
+        for (std::uint64_t len = bytes_; len > 0; len >>= 8) {
+            crc = (crc << 8) ^ kCrcTable[((crc >> 24) ^ (len & 0xFFU)) & 0xFFU];
+        }
+        return {~crc, bytes_};
     }
-    return {~crc, bytes};
+
+private:
+    std::uint32_t crc_ = 0;
+    std::uint64_t bytes_ = 0;
+};
+
+constexpr std::pair<std::uint32_t, std::uint64_t> crc32_of(std::string_view sv) noexcept {
+    PosixCrc32 c;
+    c.update(sv);
+    return c.finish();
+}
+
+// Compile-time self-verification against standard POSIX cksum test vectors.
+static_assert(crc32_of("") == std::pair<std::uint32_t, std::uint64_t>{4294967295U, 0ULL});
+static_assert(crc32_of("hello\n") == std::pair<std::uint32_t, std::uint64_t>{3015617425U, 6ULL});
+
+std::pair<std::uint32_t, std::uint64_t> crc32_stream(std::istream& in) {
+    PosixCrc32 c;
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        c.update(std::span(buf).first(static_cast<std::size_t>(in.gcount())));
+    }
+    return c.finish();
 }
 
 } // namespace

@@ -1,5 +1,5 @@
 // sum — checksum and count the blocks in a file (BSD -r and SysV -s).
-// C++26 showcase: std::rotr (<bit>), std::array streaming I/O, std::println.
+// C++26 showcase: constexpr std::rotr (<bit>), compile-time static_assert verification, std::span.
 
 #include <array>
 #include <bit>
@@ -10,35 +10,59 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 
-std::pair<std::uint16_t, std::uint64_t> checksum_stream(std::istream& in, bool sysv) {
-    std::uint32_t acc = 0;
-    std::uint64_t bytes = 0;
-    std::array<char, 65536> buf{};
+class Checksum {
+public:
+    constexpr explicit Checksum(bool sysv) noexcept : sysv_(sysv) {}
 
-    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
-        const auto n = static_cast<std::size_t>(in.gcount());
-        bytes += n;
-        for (std::size_t i = 0; i < n; ++i) {
-            const auto b = static_cast<unsigned char>(buf[i]);
-            if (sysv) {
-                acc += b;
+    constexpr void update(std::span<const char> data) noexcept {
+        bytes_ += data.size();
+        for (char ch : data) {
+            const auto b = static_cast<unsigned char>(ch);
+            if (sysv_) {
+                acc_ += b;
             } else {
-                const auto r = std::rotr(static_cast<std::uint16_t>(acc), 1);
-                acc = static_cast<std::uint16_t>(r + b);
+                const auto r = std::rotr(static_cast<std::uint16_t>(acc_), 1);
+                acc_ = static_cast<std::uint16_t>(r + b);
             }
         }
     }
 
-    if (sysv) {
-        std::uint32_t r = (acc & 0xFFFFU) + (acc >> 16);
-        r = (r & 0xFFFFU) + (r >> 16);
-        return {static_cast<std::uint16_t>(r), (bytes + 511ULL) / 512ULL};
+    [[nodiscard]] constexpr std::pair<std::uint16_t, std::uint64_t> finish() const noexcept {
+        if (sysv_) {
+            std::uint32_t r = (acc_ & 0xFFFFU) + (acc_ >> 16);
+            r = (r & 0xFFFFU) + (r >> 16);
+            return {static_cast<std::uint16_t>(r), (bytes_ + 511ULL) / 512ULL};
+        }
+        return {static_cast<std::uint16_t>(acc_), (bytes_ + 1023ULL) / 1024ULL};
     }
-    return {static_cast<std::uint16_t>(acc), (bytes + 1023ULL) / 1024ULL};
+
+private:
+    bool sysv_;
+    std::uint32_t acc_ = 0;
+    std::uint64_t bytes_ = 0;
+};
+
+constexpr std::pair<std::uint16_t, std::uint64_t> checksum_of(std::string_view sv, bool sysv) noexcept {
+    Checksum c(sysv);
+    c.update(sv);
+    return c.finish();
+}
+
+static_assert(checksum_of("", false) == std::pair<std::uint16_t, std::uint64_t>{0U, 0ULL});
+static_assert(checksum_of("hello\n", true) == std::pair<std::uint16_t, std::uint64_t>{542U, 1ULL});
+
+std::pair<std::uint16_t, std::uint64_t> checksum_stream(std::istream& in, bool sysv) {
+    Checksum c(sysv);
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        c.update(std::span(buf).first(static_cast<std::size_t>(in.gcount())));
+    }
+    return c.finish();
 }
 
 } // namespace

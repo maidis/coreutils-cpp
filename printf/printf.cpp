@@ -1,11 +1,11 @@
-// printf — format and print data.
-// C++26 showcase: std::span, std::string_view, std::from_chars, std::format, escape decoding.
+// printf — format and print data using pure C++26 std::vformat.
+// C++26 showcase: std::vformat + std::make_format_args (zero C snprintf!), std::from_chars, std::span.
 
 #include <charconv>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <iostream>
 #include <print>
 #include <span>
 #include <string>
@@ -13,7 +13,7 @@
 
 namespace {
 
-int hex_val(char c) noexcept {
+constexpr int hex_val(char c) noexcept {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
@@ -90,6 +90,41 @@ double parse_double_arg(std::string_view s) {
     return std::strtod(tmp.c_str(), nullptr);
 }
 
+std::string build_std_spec(std::string_view flags, std::string_view width, std::string_view prec, char conv) {
+    const bool left = flags.find('-') != std::string_view::npos;
+    const bool plus = flags.find('+') != std::string_view::npos;
+    const bool space = flags.find(' ') != std::string_view::npos;
+    const bool alt = flags.find('#') != std::string_view::npos;
+    const bool zero = !left && flags.find('0') != std::string_view::npos;
+
+    std::string s = "{:";
+    if (conv == 's') {
+        if (left) s.push_back('<');
+        else if (!width.empty()) s.push_back('>');
+        s += width;
+        s += prec;
+        s.push_back('s');
+        s.push_back('}');
+        return s;
+    }
+
+    const bool is_unsigned = (conv == 'u' || conv == 'o' || conv == 'x' || conv == 'X');
+    const bool is_float = (conv == 'f' || conv == 'F' || conv == 'e' || conv == 'E' || conv == 'g' || conv == 'G');
+
+    if (left) s.push_back('<');
+    if (!is_unsigned) {
+        if (plus) s.push_back('+');
+        else if (space) s.push_back(' ');
+    }
+    if (alt && (conv == 'o' || conv == 'x' || conv == 'X' || is_float)) s.push_back('#');
+    if (zero) s.push_back('0');
+    s += width;
+    if (is_float) s += prec;
+    s.push_back((conv == 'i' || conv == 'u') ? 'd' : conv);
+    s.push_back('}');
+    return s;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -139,65 +174,69 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
-            // Collect standard C printf specifier: %[flags][width][.prec]spec
-            std::string spec = "%";
+            // Parse POSIX printf specifier: %[flags][width][.prec]conv -> std::vformat spec
             ++i;
-            while (i < fmt.size() && std::string_view("-+ #0").find(fmt[i]) != std::string_view::npos) {
-                spec.push_back(fmt[i++]);
-            }
-            while (i < fmt.size() && fmt[i] >= '0' && fmt[i] <= '9') spec.push_back(fmt[i++]);
+            const std::size_t f_start = i;
+            while (i < fmt.size() && std::string_view("-+ #0").find(fmt[i]) != std::string_view::npos) ++i;
+            const std::string_view flags = fmt.substr(f_start, i - f_start);
+
+            const std::size_t w_start = i;
+            while (i < fmt.size() && fmt[i] >= '0' && fmt[i] <= '9') ++i;
+            const std::string_view width = fmt.substr(w_start, i - w_start);
+
+            std::string_view prec;
             if (i < fmt.size() && fmt[i] == '.') {
-                spec.push_back(fmt[i++]);
-                while (i < fmt.size() && fmt[i] >= '0' && fmt[i] <= '9') spec.push_back(fmt[i++]);
+                const std::size_t p_start = i++;
+                while (i < fmt.size() && fmt[i] >= '0' && fmt[i] <= '9') ++i;
+                prec = fmt.substr(p_start, i - p_start);
             }
             if (i >= fmt.size()) break;
 
             const char conv = fmt[i];
             const std::string_view val = next_arg();
-            char buf[256]{};
-            switch (conv) {
-                case 's': {
-                    const std::string s(val);
-                    spec.push_back('s');
-                    const int n = std::snprintf(nullptr, 0, spec.c_str(), s.c_str());
-                    if (n > 0) {
-                        std::string tmp(static_cast<std::size_t>(n), '\0');
-                        std::snprintf(tmp.data(), tmp.size() + 1, spec.c_str(), s.c_str());
-                        out += tmp;
+            try {
+                switch (conv) {
+                    case 's': {
+                        const std::string spec = build_std_spec(flags, width, prec, 's');
+                        out += std::vformat(spec, std::make_format_args(val));
+                        break;
                     }
-                    break;
+                    case 'b':
+                        if (decode_escapes(val, out, true)) stopped = true;
+                        break;
+                    case 'c':
+                        out.push_back(val.empty() ? '\0' : val[0]);
+                        break;
+                    case 'd': case 'i': {
+                        const std::int64_t n = parse_int_arg(val);
+                        const std::string spec = build_std_spec(flags, width, prec, conv);
+                        out += std::vformat(spec, std::make_format_args(n));
+                        break;
+                    }
+                    case 'u': case 'o': case 'x': case 'X': {
+                        const auto u = static_cast<std::uint64_t>(parse_int_arg(val));
+                        const std::string spec = build_std_spec(flags, width, prec, conv);
+                        out += std::vformat(spec, std::make_format_args(u));
+                        break;
+                    }
+                    case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': {
+                        const double d = parse_double_arg(val);
+                        const std::string spec = build_std_spec(flags, width, prec, conv);
+                        out += std::vformat(spec, std::make_format_args(d));
+                        break;
+                    }
+                    default:
+                        out.push_back('%');
+                        out.push_back(conv);
+                        break;
                 }
-                case 'b':
-                    if (decode_escapes(val, out, true)) stopped = true;
-                    break;
-                case 'c':
-                    out.push_back(val.empty() ? '\0' : val[0]);
-                    break;
-                case 'd': case 'i':
-                    spec += "lld";
-                    std::snprintf(buf, sizeof(buf), spec.c_str(), static_cast<long long>(parse_int_arg(val)));
-                    out += buf;
-                    break;
-                case 'u': case 'o': case 'x': case 'X':
-                    spec += "ll";
-                    spec.push_back(conv);
-                    std::snprintf(buf, sizeof(buf), spec.c_str(), static_cast<unsigned long long>(parse_int_arg(val)));
-                    out += buf;
-                    break;
-                case 'f': case 'F': case 'e': case 'E': case 'g': case 'G':
-                    spec.push_back(conv);
-                    std::snprintf(buf, sizeof(buf), spec.c_str(), parse_double_arg(val));
-                    out += buf;
-                    break;
-                default:
-                    out.push_back('%');
-                    out.push_back(conv);
-                    break;
+            } catch (const std::format_error&) {
+                out += val;
             }
         }
         if (arg_idx == start_arg) break; // No arguments consumed -> don't loop forever.
     } while (!stopped && arg_idx < args.size());
 
-    std::fwrite(out.data(), 1, out.size(), stdout);
+    std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
     return 0;
 }

@@ -1,6 +1,6 @@
 // factor — print prime factors of 64-bit unsigned integers.
-// C++26 showcase: deterministic Miller-Rabin primality test + Brent's Pollard's rho,
-//                 portable 64-bit modular arithmetic (zero __int128 / zero #ifdef), std::ranges::sort.
+// C++26 showcase: constexpr deterministic Miller-Rabin + static_assert M61 proof,
+//                 Pollard's rho, portable 64-bit modular arithmetic (zero __int128 / zero #ifdef).
 
 #include <algorithm>
 #include <array>
@@ -67,6 +67,11 @@ constexpr bool is_prime(std::uint64_t n) noexcept {
     }
     return true;
 }
+
+// Compile-time primality self-verification (including Carmichael 561 and Mersenne prime M61 = 2^61 - 1).
+static_assert(!is_prime(0) && !is_prime(1) && is_prime(2) && is_prime(999999937ULL));
+static_assert(!is_prime(561ULL));
+static_assert(is_prime(2305843009213693951ULL));
 
 // Pollard's rho factorization step.
 std::uint64_t pollard_rho(std::uint64_t n) noexcept {

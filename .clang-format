@@ -1,18 +1,13 @@
----
-Language: Cpp
 BasedOnStyle: LLVM
-Standard: Latest
+Standard: c++26
 IndentWidth: 4
-TabWidth: 4
-UseTab: Never
 ColumnLimit: 120
 PointerAlignment: Left
 ReferenceAlignment: Left
 BreakBeforeBraces: Attach
-AllowShortIfStatementsOnASingleLine: WithoutElse
-AllowShortLoopsOnASingleLine: false
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
 AllowShortFunctionsOnASingleLine: Inline
 NamespaceIndentation: None
 SortIncludes: CaseSensitive
 IncludeBlocks: Preserve
-...

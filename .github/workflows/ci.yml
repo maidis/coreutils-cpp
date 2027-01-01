@@ -8,6 +8,32 @@ on:
   workflow_dispatch:
 
 jobs:
+  purity-check:
+    name: Pure Standard C++26 Purity Gate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify zero #ifdef, zero OS headers, and zero external dependencies across all 63 files
+        shell: bash
+        run: |
+          set -euo pipefail
+          COUNT=$(ls -1 */*.cpp | wc -l)
+          echo "Checking ${COUNT} standalone C++26 utilities..."
+          test "${COUNT}" -eq 63
+
+          if grep -rnE '^\s*#\s*(if|ifdef|ifndef|elif|pragma)\b' */*.cpp; then
+            echo "ERROR: Found preprocessor conditional or pragma! Utilities must be 100% #ifdef-free."
+            exit 1
+          fi
+
+          if grep -rnE '#\s*include\s*[<"](unistd|windows|win32|sys/|fcntl|termios|dirent|pwd|grp|pthread|dlfcn|boost/)' */*.cpp; then
+            echo "ERROR: Found OS or third-party header! Utilities must use only the C++26 Standard Library."
+            exit 1
+          fi
+
+          echo "Purity check passed: 63/63 utilities are 100% pure Standard C++26."
+
   build-and-test:
     name: ${{ matrix.name }}
     strategy:
@@ -46,13 +72,44 @@ jobs:
           fi
           cmake --build build --config Release --parallel 4
 
-      - name: Verify single-file direct compilation (no CMake needed)
-        if: runner.os != 'Windows'
+      - name: Verify all 63 files compile directly without CMake (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          ${{ matrix.cxx }} -std=c++26 -O2 -Wall -Wextra -Wpedantic wc/wc.cpp -o /tmp/standalone_wc
-          printf "hello modern cpp26\n" | /tmp/standalone_wc -w
+          set -euo pipefail
+          mkdir -p /tmp/direct-bin
+          ls -1 */*.cpp | xargs -P4 -I{} bash -c '
+            src="$1"
+            name="$(basename "$src" .cpp)"
+            g++-15 -std=c++26 -O2 -Wall -Wextra -Wpedantic "$src" -o "/tmp/direct-bin/$name"
+          ' _ {}
+          python3 tests/test_runner.py --bin-dir /tmp/direct-bin
 
       - name: Run CTest
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure -V
+
+  sanitizers:
+    name: Linux ASan + UBSan (GCC 15 / C++26)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GCC 15
+        shell: bash
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-15
+
+      - name: Build & Test with AddressSanitizer + UndefinedBehaviorSanitizer
+        shell: bash
+        run: |
+          cmake -S . -B build-san \
+            -DCMAKE_CXX_COMPILER=g++-15 \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build-san --parallel 4
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build-san --output-on-failure -V

@@ -1,11 +1,10 @@
 // sha256sum — compute and check FIPS 180-4 SHA-256 message digests.
-// C++26 showcase: std::rotr (<bit>), constexpr round constants, streaming compression.
+// C++26 showcase: constexpr SHA-256 + static_assert FIPS 180-4 vectors, <bit> (std::rotr, std::bit_cast, std::byteswap).
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstring>
-#include <format>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -27,14 +26,19 @@ constexpr std::array<std::uint32_t, 64> kSha256K = {
     0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U,
 };
 
+constexpr std::uint32_t load_be32(const std::uint8_t* p) noexcept {
+    const auto v = std::bit_cast<std::uint32_t>(std::array{p[0], p[1], p[2], p[3]});
+    return (std::endian::native == std::endian::little) ? std::byteswap(v) : v;
+}
+
 class Sha256 {
 public:
-    void update(std::span<const std::uint8_t> data) noexcept {
+    constexpr void update(std::span<const std::uint8_t> data) noexcept {
         bits_ += static_cast<std::uint64_t>(data.size()) * 8ULL;
         std::size_t i = 0;
         if (len_ > 0) {
             const std::size_t take = std::min(64 - len_, data.size());
-            std::memcpy(buf_.data() + len_, data.data(), take);
+            std::copy_n(data.data(), take, buf_.data() + len_);
             len_ += take;
             i += take;
             if (len_ == 64) { compress(buf_.data()); len_ = 0; }
@@ -42,11 +46,12 @@ public:
         for (; i + 64 <= data.size(); i += 64) compress(data.data() + i);
         if (i < data.size()) {
             len_ = data.size() - i;
-            std::memcpy(buf_.data(), data.data() + i, len_);
+            std::copy_n(data.data() + i, len_, buf_.data());
         }
     }
 
-    std::string finalize_hex() noexcept {
+    constexpr std::string finalize_hex() {
+        constexpr std::string_view kHex = "0123456789abcdef";
         const std::uint64_t total_bits = bits_;
         std::array<std::uint8_t, 64> pad{};
         pad[0] = 0x80;
@@ -59,7 +64,9 @@ public:
 
         std::string hex;
         hex.reserve(64);
-        for (std::uint32_t w : state_) hex += std::format("{:08x}", w);
+        for (std::uint32_t w : state_) {
+            for (int shift = 28; shift >= 0; shift -= 4) hex.push_back(kHex[(w >> shift) & 0x0FU]);
+        }
         return hex;
     }
 
@@ -72,14 +79,9 @@ private:
     std::size_t len_ = 0;
     std::uint64_t bits_ = 0;
 
-    void compress(const std::uint8_t* block) noexcept {
+    constexpr void compress(const std::uint8_t* block) noexcept {
         std::array<std::uint32_t, 64> w{};
-        for (std::size_t i = 0; i < 16; ++i) {
-            w[i] = (static_cast<std::uint32_t>(block[i * 4 + 0]) << 24) |
-                   (static_cast<std::uint32_t>(block[i * 4 + 1]) << 16) |
-                   (static_cast<std::uint32_t>(block[i * 4 + 2]) << 8) |
-                   static_cast<std::uint32_t>(block[i * 4 + 3]);
-        }
+        for (std::size_t i = 0; i < 16; ++i) w[i] = load_be32(block + i * 4);
         for (std::size_t i = 16; i < 64; ++i) {
             const std::uint32_t s0 = std::rotr(w[i - 15], 7) ^ std::rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
             const std::uint32_t s1 = std::rotr(w[i - 2], 17) ^ std::rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
@@ -101,6 +103,23 @@ private:
         state_[4] += e; state_[5] += f; state_[6] += g; state_[7] += h;
     }
 };
+
+constexpr std::string sha256_of(std::string_view sv) {
+    Sha256 sha;
+    std::array<std::uint8_t, 64> tmp{};
+    std::size_t i = 0;
+    while (i < sv.size()) {
+        const std::size_t n = std::min(tmp.size(), sv.size() - i);
+        for (std::size_t k = 0; k < n; ++k) tmp[k] = static_cast<std::uint8_t>(sv[i + k]);
+        sha.update(std::span(tmp).first(n));
+        i += n;
+    }
+    return sha.finalize_hex();
+}
+
+// Compile-time FIPS 180-4 self-verification.
+static_assert(sha256_of("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+static_assert(sha256_of("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 
 std::string hash_stream(std::istream& in) {
     Sha256 sha;

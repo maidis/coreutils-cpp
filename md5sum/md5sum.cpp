@@ -1,11 +1,10 @@
 // md5sum — compute and check RFC 1321 MD5 message digests.
-// C++26 showcase: std::rotl (<bit>), constexpr tables, streaming Merkle-Damgard compression.
+// C++26 showcase: constexpr MD5 + static_assert RFC 1321 vectors, <bit> (std::rotl, std::bit_cast, std::byteswap).
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstring>
-#include <format>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -34,14 +33,19 @@ constexpr std::array<int, 64> kShift = {
     6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21,
 };
 
+constexpr std::uint32_t load_le32(const std::uint8_t* p) noexcept {
+    const auto v = std::bit_cast<std::uint32_t>(std::array{p[0], p[1], p[2], p[3]});
+    return (std::endian::native == std::endian::big) ? std::byteswap(v) : v;
+}
+
 class Md5 {
 public:
-    void update(std::span<const std::uint8_t> data) noexcept {
+    constexpr void update(std::span<const std::uint8_t> data) noexcept {
         bits_ += static_cast<std::uint64_t>(data.size()) * 8ULL;
         std::size_t i = 0;
         if (len_ > 0) {
             const std::size_t take = std::min(64 - len_, data.size());
-            std::memcpy(buf_.data() + len_, data.data(), take);
+            std::copy_n(data.data(), take, buf_.data() + len_);
             len_ += take;
             i += take;
             if (len_ == 64) { compress(buf_.data()); len_ = 0; }
@@ -49,11 +53,12 @@ public:
         for (; i + 64 <= data.size(); i += 64) compress(data.data() + i);
         if (i < data.size()) {
             len_ = data.size() - i;
-            std::memcpy(buf_.data(), data.data() + i, len_);
+            std::copy_n(data.data() + i, len_, buf_.data());
         }
     }
 
-    std::string finalize_hex() noexcept {
+    constexpr std::string finalize_hex() {
+        constexpr std::string_view kHex = "0123456789abcdef";
         const std::uint64_t total_bits = bits_;
         std::array<std::uint8_t, 64> pad{};
         pad[0] = 0x80;
@@ -67,7 +72,11 @@ public:
         std::string hex;
         hex.reserve(32);
         for (std::uint32_t w : state_) {
-            for (int b = 0; b < 4; ++b) hex += std::format("{:02x}", (w >> (b * 8)) & 0xFFU);
+            for (int b = 0; b < 4; ++b) {
+                const auto byte = static_cast<std::uint8_t>((w >> (b * 8)) & 0xFFU);
+                hex.push_back(kHex[byte >> 4]);
+                hex.push_back(kHex[byte & 0x0FU]);
+            }
         }
         return hex;
     }
@@ -78,14 +87,9 @@ private:
     std::size_t len_ = 0;
     std::uint64_t bits_ = 0;
 
-    void compress(const std::uint8_t* block) noexcept {
+    constexpr void compress(const std::uint8_t* block) noexcept {
         std::array<std::uint32_t, 16> m{};
-        for (std::size_t i = 0; i < 16; ++i) {
-            m[i] = static_cast<std::uint32_t>(block[i * 4 + 0]) |
-                   (static_cast<std::uint32_t>(block[i * 4 + 1]) << 8) |
-                   (static_cast<std::uint32_t>(block[i * 4 + 2]) << 16) |
-                   (static_cast<std::uint32_t>(block[i * 4 + 3]) << 24);
-        }
+        for (std::size_t i = 0; i < 16; ++i) m[i] = load_le32(block + i * 4);
         auto [a, b, c, d] = state_;
         for (std::size_t i = 0; i < 64; ++i) {
             std::uint32_t f = 0;
@@ -100,6 +104,23 @@ private:
         state_[0] += a; state_[1] += b; state_[2] += c; state_[3] += d;
     }
 };
+
+constexpr std::string md5_of(std::string_view sv) {
+    Md5 md5;
+    std::array<std::uint8_t, 64> tmp{};
+    std::size_t i = 0;
+    while (i < sv.size()) {
+        const std::size_t n = std::min(tmp.size(), sv.size() - i);
+        for (std::size_t k = 0; k < n; ++k) tmp[k] = static_cast<std::uint8_t>(sv[i + k]);
+        md5.update(std::span(tmp).first(n));
+        i += n;
+    }
+    return md5.finalize_hex();
+}
+
+// Compile-time RFC 1321 self-verification.
+static_assert(md5_of("") == "d41d8cd98f00b204e9800998ecf8427e");
+static_assert(md5_of("abc") == "900150983cd24fb0d6963f7d28e17f72");
 
 std::string hash_stream(std::istream& in) {
     Md5 md5;

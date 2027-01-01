@@ -1,6 +1,6 @@
 // date — print date and time using pure C++26 <chrono> calendar types.
 // C++26 showcase: std::chrono::{system_clock, sys_days, year_month_day, weekday, hh_mm_ss},
-//                 std::from_chars, std::expected, std::format (zero timegm/localtime #ifdefs!).
+//                 monadic std::expected (.transform / .or_else), std::from_chars, std::format.
 
 #include <array>
 #include <charconv>
@@ -127,16 +127,18 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    sys_seconds tp = floor<seconds>(system_clock::now());
-    if (date_str) {
-        auto parsed = parse_date(*date_str);
-        if (!parsed) {
-            std::println(stderr, "date: {}", parsed.error());
-            return 1;
-        }
-        tp = *parsed;
-    }
+    const auto tp = date_str
+        ? parse_date(*date_str)
+        : std::expected<sys_seconds, std::string>{floor<seconds>(system_clock::now())};
 
-    std::println("{}", format_utc(tp, fmt));
-    return 0;
+    return tp
+        .transform([&](sys_seconds t) {
+            std::println("{}", format_utc(t, fmt));
+            return 0;
+        })
+        .or_else([](std::string_view err) -> std::expected<int, std::string> {
+            std::println(stderr, "date: {}", err);
+            return 1;
+        })
+        .value();
 }
