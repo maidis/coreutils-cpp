@@ -180,8 +180,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-c" || arg == "--check")) { check_mode = true; continue; }
         if (!opts_done && (arg == "-l" || arg == "--length") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), bits);
-            if (!res || res.ptr != v.data() + v.size() || bits == 0 || bits > 512 || (bits % 8) != 0) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), bits);
+            if (ec != std::errc{} || ptr != v.data() + v.size() || bits == 0 || bits > 512 || (bits % 8) != 0) {
                 std::println(stderr, "b2sum: invalid digest length '{}' (must be 8..512, multiple of 8)", v);
                 return 1;
             }

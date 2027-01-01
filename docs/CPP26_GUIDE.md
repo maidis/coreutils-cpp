@@ -38,7 +38,7 @@ clang++ -std=c++26 -O2 -Wall -Wextra -Wpedantic sha256sum/sha256sum.cpp -o sha25
 | [head/head.cpp](../head/head.cpp) & [tail/tail.cpp](../tail/tail.cpp) | ~125 | $O(K)$ `std::deque` sliding window & ring buffer, `std::expected` |
 | [tsort/tsort.cpp](../tsort/tsort.cpp) | ~90 | Kahn's topological sort with `std::queue` & cycle detection |
 | [comm/comm.cpp](../comm/comm.cpp) | ~100 | Classic two-pointer sorted merge diff |
-| [base64/base64.cpp](../base64/base64.cpp) & [base32/base32.cpp](../base32/base32.cpp) | ~140 | `consteval` decode LUT, `constexpr` `std::string` & `std::expected` self-tests, `.transform`/`.or_else` |
+| [base64/base64.cpp](../base64/base64.cpp) & [base32/base32.cpp](../base32/base32.cpp) | ~245 | `consteval` decode LUT, `constexpr` `std::string` & `std::expected` self-tests, $O(1)$-memory streaming encoder/decoder |
 | [shuf/shuf.cpp](../shuf/shuf.cpp) & [mktemp/mktemp.cpp](../mktemp/mktemp.cpp) | ~95 | `<random>` (`random_device`, `mt19937_64`), `std::ranges::shuffle`, `temp_directory_path` |
 
 ### Level 3 — Deep Algorithms, Parsers & Cryptography (125–245 lines)
@@ -67,11 +67,10 @@ clang++ -std=c++26 -O2 -Wall -Wextra -Wpedantic sha256sum/sha256sum.cpp -o sha25
 | Feature | Where to Read It |
 | --- | --- |
 | **`std::print` & `std::println`** | Used across all 66 utilities (e.g., [true.cpp](../true/true.cpp), [ls.cpp](../ls/ls.cpp), [df.cpp](../df/df.cpp)) |
-| **C++26 `P2497R0` (`std::from_chars_result::operator bool()`)** | All 29 numeric-parsing utilities (e.g., [date.cpp](../date/date.cpp), [factor.cpp](../factor/factor.cpp), [seq.cpp](../seq/seq.cpp), [head.cpp](../head/head.cpp), [shuf.cpp](../shuf/shuf.cpp)) |
 | **`std::as_bytes` & `std::span<const std::byte>` (zero `reinterpret_cast`)** | [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [b2sum.cpp](../b2sum/b2sum.cpp) |
 | **`std::vformat` & `std::make_format_args`** | [printf/printf.cpp](../printf/printf.cpp) (runtime POSIX format translation without `snprintf`) |
-| **`constexpr` algorithms + `static_assert` self-tests** | [cksum.cpp](../cksum/cksum.cpp), [sum.cpp](../sum/sum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [b2sum.cpp](../b2sum/b2sum.cpp), [factor.cpp](../factor/factor.cpp), [basename.cpp](../basename/basename.cpp), [dirname.cpp](../dirname/dirname.cpp), [pathchk.cpp](../pathchk/pathchk.cpp) |
-| **Monadic `std::expected` (`.transform` / `.or_else`)** | [date.cpp](../date/date.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp) |
+| **`constexpr` algorithms + `static_assert` self-tests** | [cksum.cpp](../cksum/cksum.cpp), [sum.cpp](../sum/sum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [b2sum.cpp](../b2sum/b2sum.cpp), [factor.cpp](../factor/factor.cpp), [basename.cpp](../basename/basename.cpp), [dirname.cpp](../dirname/dirname.cpp), [pathchk.cpp](../pathchk/pathchk.cpp), [expr.cpp](../expr/expr.cpp) |
+| **Monadic `std::expected` (`.transform` / `.or_else`)** | [date.cpp](../date/date.cpp) |
 | **`consteval` compile-time tables** | [cksum.cpp](../cksum/cksum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp) |
 | **`<bit>` (`std::rotl`, `std::rotr`, `std::bit_cast`, `std::byteswap`, `std::endian`)** | [sum.cpp](../sum/sum.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [b2sum.cpp](../b2sum/b2sum.cpp) |
 | **`std::chrono` calendar types** | [date.cpp](../date/date.cpp), [ls.cpp](../ls/ls.cpp), [stat.cpp](../stat/stat.cpp), [sleep.cpp](../sleep/sleep.cpp) |
@@ -89,10 +88,10 @@ Because every utility compiles identically under **GCC 15/16 (`libstdc++`)**, **
 
 | C++26 Proposal / Feature | GCC (`libstdc++`) | Apple Clang (`libc++`) | MSVC STL | Status in `coreutils-cpp` |
 | --- | :---: | :---: | :---: | --- |
-| [**P2497R0**](https://wg21.link/p2497) (`std::from_chars_result::operator bool()`) | GCC 14+ | LLVM 18+ | 19.39+ | **Adopted everywhere** (all 29 parsing utilities — zero `.ec != std::errc{}` boilerplate) |
 | **`std::as_bytes` / `std::span<const std::byte>`** | Yes | Yes | Yes | **Adopted everywhere** (0 `reinterpret_cast` across all 66 files, enforced in CI) |
 | [**P2591R5**](https://wg21.link/p2591) (`std::string + std::string_view`) | GCC 14+ | LLVM 19+ | 19.40+ | **Available** on all 4 targets |
 | [**P2169R4**](https://wg21.link/p2169) (Placeholder `_` for unused bindings) | GCC 14+ | LLVM 18+ | 19.39+ | **Available** on all 4 targets |
+| [**P2497R0**](https://wg21.link/p2497) (`std::from_chars_result::operator bool()`) | GCC 14+ | LLVM 18+ | Pending | **Waiting for MSVC STL** (verified on CI `windows-2025` — we use portable `ec == std::errc{}`) |
 | [**P2918R2**](https://wg21.link/p2918) (`std::runtime_format` for `std::format`) | Pending | LLVM 18+ | 19.40+ | **Waiting for `libstdc++`** — would simplify `printf/printf.cpp` |
 | [**P0543R3**](https://wg21.link/p0543) (Saturation arithmetic: `std::add_sat`, `std::mul_sat`) | Pending | LLVM 18+ | 19.41+ | **Waiting for `libstdc++`** — `expr/expr.cpp` uses `constexpr` checked arithmetic (which also reports overflow errors as POSIX requires) |
 | [**P0843R14**](https://wg21.link/p0843) (`std::inplace_vector`) | GCC 15+ | Pending | Pending | **Waiting for `libc++` & MSVC** — ideal for fixed-capacity buffers without heap allocation |

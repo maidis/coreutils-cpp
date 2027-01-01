@@ -87,8 +87,8 @@ int main(int argc, char* argv[]) {
         }
         if (!opts_done && arg == "--version") { std::println("fold (coreutils-cpp C++26)"); return 0; }
         auto parse_width = [&](std::string_view v) -> bool {
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), width);
-            if (!res || res.ptr != v.data() + v.size() || width == 0) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), width);
+            if (ec != std::errc{} || ptr != v.data() + v.size() || width == 0) {
                 std::println(stderr, "fold: invalid width '{}'", v);
                 return false;
             }

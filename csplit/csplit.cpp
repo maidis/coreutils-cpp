@@ -39,16 +39,16 @@ std::expected<Pattern, std::string> parse_pattern(std::string_view s) {
         if (!rest.empty()) {
             std::string_view num = rest;
             if (num.starts_with('+')) num.remove_prefix(1);
-            const auto res = std::from_chars(num.data(), num.data() + num.size(), p.offset);
-            if (!res || res.ptr != num.data() + num.size()) {
+            auto [ptr, ec] = std::from_chars(num.data(), num.data() + num.size(), p.offset);
+            if (ec != std::errc{} || ptr != num.data() + num.size()) {
                 return std::unexpected(std::format("invalid offset '{}'", rest));
             }
         }
         return p;
     }
 
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), p.line_no);
-    if (!res || res.ptr != s.data() + s.size() || p.line_no == 0) {
+    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), p.line_no);
+    if (ec != std::errc{} || ptr != s.data() + s.size() || p.line_no == 0) {
         return std::unexpected(std::format("invalid line number '{}'", s));
     }
     p.kind = Pattern::Kind::LineNumber;
@@ -99,8 +99,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-f" || arg == "--prefix") && i + 1 < args.size()) { prefix = args[++i]; continue; }
         if (!opts_done && (arg == "-n" || arg == "--digits") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), digits);
-            if (!res || res.ptr != v.data() + v.size() || digits < 1 || digits > 12) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), digits);
+            if (ec != std::errc{} || ptr != v.data() + v.size() || digits < 1 || digits > 12) {
                 std::println(stderr, "csplit: invalid digits '{}'", v);
                 return 1;
             }
@@ -131,8 +131,8 @@ int main(int argc, char* argv[]) {
                 patterns.back().repeat_forever = true;
             } else {
                 std::size_t rep = 0;
-                const auto res = std::from_chars(inner.data(), inner.data() + inner.size(), rep);
-                if (!res || res.ptr != inner.data() + inner.size()) {
+                auto [ptr, ec] = std::from_chars(inner.data(), inner.data() + inner.size(), rep);
+                if (ec != std::errc{} || ptr != inner.data() + inner.size()) {
                     std::println(stderr, "csplit: invalid repeat count '{}'", tok);
                     return 1;
                 }

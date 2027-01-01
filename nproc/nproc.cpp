@@ -23,8 +23,8 @@ int main(int argc, char* argv[]) {
         if (arg == "--all") continue;
         if (arg.starts_with("--ignore=")) {
             const std::string_view val = arg.substr(9);
-            const auto res = std::from_chars(val.data(), val.data() + val.size(), ignore);
-            if (!res || res.ptr != val.data() + val.size()) {
+            auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), ignore);
+            if (ec != std::errc{} || ptr != val.data() + val.size()) {
                 std::println(stderr, "nproc: invalid number: '{}'", val);
                 return 1;
             }

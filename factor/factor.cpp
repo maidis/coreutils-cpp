@@ -102,8 +102,8 @@ void factorize(std::uint64_t n, std::vector<std::uint64_t>& out) {
 
 bool print_factors(std::string_view token, bool exponents) {
     std::uint64_t n = 0;
-    const auto res = std::from_chars(token.data(), token.data() + token.size(), n);
-    if (!res || res.ptr != token.data() + token.size()) {
+    auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), n);
+    if (ec != std::errc{} || ptr != token.data() + token.size()) {
         std::println(stderr, "factor: '{}' is not a valid positive integer", token);
         return false;
     }

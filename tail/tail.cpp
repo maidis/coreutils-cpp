@@ -33,8 +33,8 @@ std::expected<CountSpec, std::string> parse_count(std::string_view s) {
     } else if (s.starts_with('-')) {
         s.remove_prefix(1);
     }
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), spec.count);
-    if (!res || res.ptr != s.data() + s.size()) {
+    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), spec.count);
+    if (ec != std::errc{} || ptr != s.data() + s.size()) {
         return std::unexpected(std::format("invalid count '{}'", s));
     }
     return spec;

@@ -29,8 +29,8 @@ std::size_t decimal_places(std::string_view s) noexcept {
 
 bool parse_int(std::string_view s, std::int64_t& out) noexcept {
     if (s.starts_with('+')) s.remove_prefix(1);
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), out);
-    return res && res.ptr == s.data() + s.size();
+    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out);
+    return ec == std::errc{} && ptr == s.data() + s.size();
 }
 
 template <std::floating_point T>
@@ -38,8 +38,8 @@ bool parse_double(std::string_view s, T& out) {
     if (s.empty()) return false;
     if constexpr (HasFloatFromChars<T>) {
         if (s.starts_with('+')) s.remove_prefix(1);
-        const auto res = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
-        return res && res.ptr == s.data() + s.size() && std::isfinite(out);
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
+        return ec == std::errc{} && ptr == s.data() + s.size() && std::isfinite(out);
     } else {
         const std::string tmp(s);
         char* end = nullptr;

@@ -48,8 +48,8 @@ T parse_leading_float(std::string_view s, std::size_t* consumed = nullptr) {
         std::string_view work = s;
         const bool had_plus = work.starts_with('+');
         if (had_plus) work.remove_prefix(1);
-        const auto res = std::from_chars(work.data(), work.data() + work.size(), val, std::chars_format::general);
-        if (consumed) *consumed = res ? static_cast<std::size_t>(res.ptr - work.data()) + (had_plus ? 1 : 0) : 0;
+        auto [ptr, ec] = std::from_chars(work.data(), work.data() + work.size(), val, std::chars_format::general);
+        if (consumed) *consumed = (ec == std::errc{}) ? static_cast<std::size_t>(ptr - work.data()) + (had_plus ? 1 : 0) : 0;
     } else {
         const std::string tmp(s);
         char* end = nullptr;
@@ -175,12 +175,12 @@ int main(int argc, char* argv[]) {
         }
         if (!opts_done && arg == "--version") { std::println("sort (coreutils-cpp C++26)"); return 0; }
         auto parse_key = [&](std::string_view s) -> bool {
-            const auto res = std::from_chars(s.data(), s.data() + s.size(), opts.key_field);
-            if (!res || opts.key_field == 0) {
+            auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), opts.key_field);
+            if (ec != std::errc{} || opts.key_field == 0) {
                 std::println(stderr, "sort: invalid key '{}'", s);
                 return false;
             }
-            for (const char* p = res.ptr; p < s.data() + s.size(); ++p) {
+            for (const char* p = ptr; p < s.data() + s.size(); ++p) {
                 if (*p == 'n') opts.numeric = true;
                 else if (*p == 'h') opts.human = true;
                 else if (*p == 'r') opts.reverse = true;

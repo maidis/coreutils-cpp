@@ -40,8 +40,8 @@ std::expected<SizeSpec, std::string> parse_size(std::string_view sv) {
     }
 
     std::uint64_t val = 0;
-    const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
-    if (!res || res.ptr != sv.data() + sv.size()) {
+    auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), val);
+    if (ec != std::errc{} || ptr != sv.data() + sv.size()) {
         return std::unexpected(std::format("invalid number '{}'", sv));
     }
     spec.bytes = val * mult;

@@ -55,8 +55,8 @@ int main(int argc, char* argv[]) {
     std::vector<std::string_view> files;
 
     auto parse_i64 = [](std::string_view sv, std::int64_t& out) -> bool {
-        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), out);
-        return res && res.ptr == sv.data() + sv.size();
+        auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), out);
+        return ec == std::errc{} && ptr == sv.data() + sv.size();
     };
 
     bool opts_done = false;

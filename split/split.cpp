@@ -50,8 +50,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-l" || arg == "-b" || arg == "-a") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::uint64_t n = 0;
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), n);
-            if (!res || res.ptr != v.data() + v.size() || n == 0) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
+            if (ec != std::errc{} || ptr != v.data() + v.size() || n == 0) {
                 std::println(stderr, "split: invalid number '{}'", v);
                 return 1;
             }

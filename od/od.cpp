@@ -87,8 +87,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-j" || arg == "-N") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::uint64_t n = 0;
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), n);
-            if (!res || res.ptr != v.data() + v.size()) { std::println(stderr, "od: invalid count '{}'", v); return 1; }
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
+            if (ec != std::errc{} || ptr != v.data() + v.size()) { std::println(stderr, "od: invalid count '{}'", v); return 1; }
             if (arg == "-j") skip = n;
             else max_bytes = n;
             continue;

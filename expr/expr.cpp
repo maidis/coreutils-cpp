@@ -20,8 +20,8 @@ namespace {
 std::optional<std::int64_t> to_int(std::string_view s) noexcept {
     if (s.empty()) return std::nullopt;
     std::int64_t v = 0;
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (!res || res.ptr != s.data() + s.size()) return std::nullopt;
+    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec != std::errc{} || ptr != s.data() + s.size()) return std::nullopt;
     return v;
 }
 

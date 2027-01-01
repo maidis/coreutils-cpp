@@ -32,8 +32,8 @@ std::expected<std::vector<Range>, std::string> parse_ranges(std::string_view spe
     std::size_t pos = 0;
     auto parse_u64 = [](std::string_view s) -> std::optional<std::uint64_t> {
         std::uint64_t v = 0;
-        const auto res = std::from_chars(s.data(), s.data() + s.size(), v);
-        if (!res || res.ptr != s.data() + s.size() || v == 0) return std::nullopt;
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+        if (ec != std::errc{} || ptr != s.data() + s.size() || v == 0) return std::nullopt;
         return v;
     };
 

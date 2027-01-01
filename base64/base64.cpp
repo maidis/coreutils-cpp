@@ -169,8 +169,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-i" || arg == "--ignore-garbage")) { ignore_garbage = true; continue; }
         if (!opts_done && (arg == "-w" || arg == "--wrap") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), wrap);
-            if (!res || res.ptr != v.data() + v.size()) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), wrap);
+            if (ec != std::errc{} || ptr != v.data() + v.size()) {
                 std::println(stderr, "base64: invalid wrap size '{}'", v);
                 return 1;
             }

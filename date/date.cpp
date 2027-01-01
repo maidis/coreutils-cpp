@@ -24,8 +24,8 @@ std::expected<sys_seconds, std::string> parse_date(std::string_view s) {
     if (s.starts_with('@')) {
         std::int64_t epoch = 0;
         const std::string_view rest = s.substr(1);
-        const auto res = std::from_chars(rest.data(), rest.data() + rest.size(), epoch);
-        if (!res || res.ptr != rest.data() + rest.size()) {
+        auto [ptr, ec] = std::from_chars(rest.data(), rest.data() + rest.size(), epoch);
+        if (ec != std::errc{} || ptr != rest.data() + rest.size()) {
             return std::unexpected(std::format("invalid epoch '{}'", s));
         }
         return sys_seconds{seconds{epoch}};
@@ -34,8 +34,8 @@ std::expected<sys_seconds, std::string> parse_date(std::string_view s) {
     // ISO-8601 UTC: YYYY-MM-DD([T ]HH:MM(:SS)?)?Z?
     auto take_int = [](std::string_view& sv, std::size_t n, int& out) -> bool {
         if (sv.size() < n) return false;
-        const auto res = std::from_chars(sv.data(), sv.data() + n, out);
-        if (!res || res.ptr != sv.data() + n) return false;
+        auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + n, out);
+        if (ec != std::errc{} || ptr != sv.data() + n) return false;
         sv.remove_prefix(n);
         return true;
     };

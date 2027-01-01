@@ -29,8 +29,8 @@ template <std::floating_point T>
 bool parse_float(std::string_view s, T& value) {
     if constexpr (HasFloatFromChars<T>) {
         if (s.starts_with('+')) s.remove_prefix(1);
-        const auto res = std::from_chars(s.data(), s.data() + s.size(), value, std::chars_format::general);
-        return res && res.ptr == s.data() + s.size();
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value, std::chars_format::general);
+        return ec == std::errc{} && ptr == s.data() + s.size();
     } else {
         const std::string tmp(s);
         char* end = nullptr;

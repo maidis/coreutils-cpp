@@ -64,8 +64,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-f" || arg == "-s") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t& dst = (arg == "-f") ? opts.skip_fields : opts.skip_chars;
-            const auto res = std::from_chars(v.data(), v.data() + v.size(), dst);
-            if (!res || res.ptr != v.data() + v.size()) {
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), dst);
+            if (ec != std::errc{} || ptr != v.data() + v.size()) {
                 std::println(stderr, "uniq: invalid count '{}'", v);
                 return 1;
             }
