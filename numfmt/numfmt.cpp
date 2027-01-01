@@ -91,17 +91,24 @@ int main(int argc, char* argv[]) {
     int padding = 0;
     std::vector<std::string_view> numbers;
 
+    bool opts_done = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string_view arg(args[i]);
-        if (arg == "--help") {
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
             std::println("Usage: numfmt [--from=UNIT] [--to=UNIT] [--padding=N] [NUMBER]...");
             return 0;
         }
-        if (arg.starts_with("--from=")) { from = parse_scale(arg.substr(7)); continue; }
-        if (arg.starts_with("--to=")) { to = parse_scale(arg.substr(5)); continue; }
-        if (arg.starts_with("--padding=")) {
+        if (!opts_done && arg =="--version") { std::println("numfmt (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg.starts_with("--from=")) { from = parse_scale(arg.substr(7)); continue; }
+        if (!opts_done && arg.starts_with("--to=")) { to = parse_scale(arg.substr(5)); continue; }
+        if (!opts_done && arg.starts_with("--padding=")) {
             const std::string_view v = arg.substr(10);
-            std::from_chars(v.data(), v.data() + v.size(), padding);
+            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), padding);
+            if (ec != std::errc{} || ptr != v.data() + v.size()) {
+                std::println(stderr, "numfmt: invalid padding value '{}'", v);
+                return 1;
+            }
             continue;
         }
         numbers.push_back(arg);

@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -92,6 +93,7 @@ int main(int argc, char* argv[]) {
                          "Split FILE into pieces by line numbers or /REGEXP/ patterns.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("csplit (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-s" || arg == "-q" || arg == "--silent" || arg == "--quiet")) { silent = true; continue; }
         if (!opts_done && (arg == "-z" || arg == "--elide-empty-files")) { elide_empty = true; continue; }
         if (!opts_done && (arg == "-f" || arg == "--prefix") && i + 1 < args.size()) { prefix = args[++i]; continue; }
@@ -101,6 +103,14 @@ int main(int argc, char* argv[]) {
             if (ec != std::errc{} || ptr != v.data() + v.size() || digits < 1 || digits > 12) {
                 std::println(stderr, "csplit: invalid digits '{}'", v);
                 return 1;
+            }
+            continue;
+        }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
+            for (char c : arg.substr(1)) {
+                if (c == 's' || c == 'q') silent = true;
+                else if (c == 'z') elide_empty = true;
+                else { std::println(stderr, "csplit: invalid option -- '{}'", c); return 1; }
             }
             continue;
         }

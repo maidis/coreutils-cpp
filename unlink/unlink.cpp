@@ -13,12 +13,14 @@ int main(int argc, char* argv[]) {
         std::println("Usage: unlink FILE\nRemove a single specified non-directory FILE.");
         return 0;
     }
-    if (argc != 2) {
-        std::println(stderr, "unlink: {}", argc < 2 ? "missing operand" : "extra operand");
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("unlink (coreutils-cpp C++26)"); return 0; }
+    const std::size_t start = (argc >= 2 && std::string_view(args[1]) == "--") ? 2 : 1;
+    if (args.size() - start != 1) {
+        std::println(stderr, "unlink: {}", (args.size() - start) < 1 ? "missing operand" : "extra operand");
         return 1;
     }
 
-    const fs::path target(args[1]);
+    const fs::path target(args[start]);
     std::error_code ec;
     const auto st = fs::symlink_status(target, ec);
     if (ec || !fs::exists(st)) {

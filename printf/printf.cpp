@@ -1,6 +1,7 @@
 // printf — format and print data using pure C++26 std::vformat.
 // C++26 showcase: std::vformat + std::make_format_args (zero C snprintf!), std::from_chars, std::span.
 
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <cstdlib>
@@ -133,6 +134,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: printf FORMAT [ARGUMENT]...\nFormat and print ARGUMENT(s) according to FORMAT.");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("printf (coreutils-cpp C++26)"); return 0; }
     if (argc < 2) {
         std::println(stderr, "printf: missing operand");
         return 1;

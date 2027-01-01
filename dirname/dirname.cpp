@@ -41,6 +41,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: dirname [-z] NAME...\nOutput each NAME with its last non-slash component removed.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("dirname (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-z" || arg == "--zero")) { zero = true; continue; }
         names.push_back(arg);
     }

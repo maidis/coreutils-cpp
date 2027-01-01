@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 int main(int argc, char* argv[]) {
@@ -24,6 +25,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tee [-a] [FILE]...\nCopy standard input to each FILE, and also to standard output.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("tee (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-a" || arg == "--append")) { append = true; continue; }
         files.push_back(arg);
     }

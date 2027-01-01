@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -122,6 +123,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: sort [-nVfbruc] [-t SEP] [-k FIELD] [-o FILE] [FILE]...");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("sort (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-t" && i + 1 < args.size()) {
             const std::string_view s(args[++i]);
             if (s.size() != 1) { std::println(stderr, "sort: separator must be 1 char"); return 2; }

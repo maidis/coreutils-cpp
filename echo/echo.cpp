@@ -72,6 +72,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: echo [-neE] [STRING]...\nDisplay a line of text.");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("echo (coreutils-cpp C++26)"); return 0; }
 
     bool trailing_newline = true;
     bool interpret_escapes = false;

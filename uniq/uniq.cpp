@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -59,6 +60,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: uniq [-cduif N] [-s N] [INPUT [OUTPUT]]\nFilter adjacent matching lines.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("uniq (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-f" || arg == "-s") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t& dst = (arg == "-f") ? opts.skip_fields : opts.skip_chars;

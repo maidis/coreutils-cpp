@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -96,6 +97,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: fmt [-w WIDTH] [FILE]...\nReformat each paragraph in FILE(s) optimally.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("fmt (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-w" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), width);

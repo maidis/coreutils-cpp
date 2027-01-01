@@ -74,6 +74,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: fold [-bs] [-w WIDTH] [FILE]...\nWrap input lines to fit in WIDTH columns.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("fold (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-b") { count_bytes = true; continue; }
         if (!opts_done && arg == "-s") { break_spaces = true; continue; }
         if (!opts_done && arg == "-w" && i + 1 < args.size()) {

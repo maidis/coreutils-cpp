@@ -79,9 +79,15 @@ int main(int argc, char* argv[]) {
         std::println("Usage: cksum [FILE]...\nPrint POSIX CRC-32 checksum and byte count of each FILE.");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("cksum (coreutils-cpp C++26)"); return 0; }
 
     std::vector<std::string_view> files;
-    for (std::size_t i = 1; i < args.size(); ++i) files.emplace_back(args[i]);
+    bool opts_done = false;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg(args[i]);
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        files.push_back(arg);
+    }
 
     if (files.empty()) {
         const auto [crc, bytes] = crc32_stream(std::cin);

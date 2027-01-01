@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -118,10 +119,11 @@ int main(int argc, char* argv[]) {
         const std::string_view arg(args[i]);
         if (!opts_done && arg == "--") { opts_done = true; continue; }
         if (!opts_done && arg == "--help") {
-            std::println("Usage: pr [-dtnt] [-COLUMN] [-h HEADER] [-l LINES] [-w WIDTH] [FILE]...\n"
+            std::println("Usage: pr [-dnt] [-COLUMN] [-h HEADER] [-l LINES] [-w WIDTH] [FILE]...\n"
                          "Paginate or columnate FILE(s) for printing.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("pr (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-t" || arg == "--omit-header")) { opts.omit_header = true; continue; }
         if (!opts_done && (arg == "-n" || arg == "--number-lines")) { opts.number_lines = true; continue; }
         if (!opts_done && (arg == "-d" || arg == "--double-space")) { opts.double_space = true; continue; }
@@ -137,6 +139,15 @@ int main(int argc, char* argv[]) {
         }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] >= '1' && arg[1] <= '9') {
             if (!parse_pos(arg.substr(1), opts.columns)) { std::println(stderr, "pr: invalid column count"); return 1; }
+            continue;
+        }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
+            for (char c : arg.substr(1)) {
+                if (c == 't') opts.omit_header = true;
+                else if (c == 'n') opts.number_lines = true;
+                else if (c == 'd') opts.double_space = true;
+                else { std::println(stderr, "pr: invalid option -- '{}'", c); return 1; }
+            }
             continue;
         }
         files.push_back(arg);

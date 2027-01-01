@@ -158,6 +158,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: cut (-b|-c|-f) LIST [-d DELIM] [-s] [--complement] [FILE]...");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("cut (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "--complement") { complement = true; continue; }
         if (!opts_done && arg.starts_with("--output-delimiter=")) { out_delim = arg.substr(19); continue; }
         if (!opts_done && arg == "-s") { only_delim = true; continue; }

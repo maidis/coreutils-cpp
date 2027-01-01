@@ -46,6 +46,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: df [-hH] [PATH]...\nReport filesystem space usage via std::filesystem::space.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("df (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-h") { human = true; si = false; continue; }
         if (!opts_done && (arg == "-H" || arg == "--si")) { si = true; human = false; continue; }
         if (!opts_done && arg == "-k") { human = false; si = false; continue; }

@@ -113,15 +113,18 @@ int main(int argc, char* argv[]) {
     std::optional<std::string_view> date_str;
     std::string_view fmt = "%a %b %d %H:%M:%S %Z %Y";
 
+    bool opts_done = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string_view arg(args[i]);
-        if (arg == "--help") {
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
             std::println("Usage: date [-u] [-d @EPOCH|ISO-8601] [+FORMAT]\nDisplay UTC date and time via C++26 <chrono>.");
             return 0;
         }
-        if (arg == "-u" || arg == "--utc") continue;
-        if (arg == "-I" || arg == "--iso-8601") { fmt = "%Y-%m-%d"; continue; }
-        if ((arg == "-d" || arg == "--date") && i + 1 < args.size()) { date_str = args[++i]; continue; }
+        if (!opts_done && arg =="--version") { std::println("date (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && (arg == "-u" || arg == "--utc")) continue;
+        if (!opts_done && (arg == "-I" || arg == "--iso-8601")) { fmt = "%Y-%m-%d"; continue; }
+        if (!opts_done && (arg == "-d" || arg == "--date") && i + 1 < args.size()) { date_str = args[++i]; continue; }
         if (arg.starts_with('+')) { fmt = arg.substr(1); continue; }
         std::println(stderr, "date: invalid operand '{}'", arg);
         return 1;

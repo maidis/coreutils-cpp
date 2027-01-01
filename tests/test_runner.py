@@ -69,7 +69,7 @@ def main() -> int:
         tmp = Path(td)
         r = Runner(args.bin_dir, tmp)
 
-        # 1. All 66 binaries exist and handle --help
+        # 1. All 66 binaries exist and handle --help and --version
         for u in ALL_66:
             p = r.exe(u)
             r.check(p.is_file(), f"exists:{u}")
@@ -77,6 +77,8 @@ def main() -> int:
                 res = r.run(u, ["--help"])
                 expected_rc = 1 if u == "false" else 0
                 r.check(res.returncode == expected_rc and len(res.stdout) > 5, f"help:{u}", f"rc={res.returncode}")
+                vres = r.run(u, ["--version"])
+                r.check(vres.returncode == expected_rc and b"coreutils-cpp" in vres.stdout, f"ver:{u}", f"rc={vres.returncode}")
 
         # 2. Shell & Control
         r.check(r.run("true").returncode == 0, "true")
@@ -314,6 +316,40 @@ def main() -> int:
         r.check(r.run("base32", ["-d"], stdin=b"1890").returncode != 0, "err:base32")
         r.check(r.run("expr", ["1", "/", "0"]).returncode != 0, "err:expr:div0")
         r.check(r.run("tsort", stdin=b"a b\nb a\n").returncode != 0, "err:tsort:cycle")
+        r.check(r.run("numfmt", ["--padding=abc", "100"]).returncode != 0, "err:numfmt:padding")
+
+        # 11. Regression tests: combined short flags, cp/mv trailing slash & same-file, rm '.', CRLF -c
+        r.check(r.run("base64", ["-di"], stdin=b"Zm9v!!!").stdout == b"foo", "reg:base64:-di")
+        r.check(r.run("base32", ["-di"], stdin=b"MZXW6===!").stdout == b"foo", "reg:base32:-di")
+        r.check(r.run("pr", ["-dt"], stdin=b"a\nb\n").returncode == 0, "reg:pr:-dt")
+
+        cs_r = tmp / "cs_reg.txt"
+        cs_r.write_bytes(b"=== 1 ===\nx\n")
+        r.check(r.run("csplit", ["-sz", "-f", str(tmp / "csr_"), str(cs_r), "/^===/"]).returncode == 0, "reg:csplit:-sz")
+
+        src_dir = tmp / "src_dir"
+        dst_dir = tmp / "dst_dir"
+        src_dir.mkdir()
+        dst_dir.mkdir()
+        (src_dir / "inside.txt").write_bytes(b"nested\n")
+        r.check(
+            r.run("cp", ["-r", str(src_dir) + os.sep, str(dst_dir)]).returncode == 0
+            and (dst_dir / "src_dir" / "inside.txt").read_bytes() == b"nested\n",
+            "reg:cp:trailing_slash",
+        )
+        same_f = tmp / "same.txt"
+        same_f.write_bytes(b"keep\n")
+        r.check(r.run("cp", [str(same_f), str(same_f)]).returncode != 0 and same_f.read_bytes() == b"keep\n", "reg:cp:samefile")
+        r.check(r.run("mv", [str(same_f), str(same_f)]).returncode != 0 and same_f.read_bytes() == b"keep\n", "reg:mv:samefile")
+        r.check(r.run("rm", ["-rf", "."]).returncode != 0, "reg:rm:dot")
+        r.check(r.run("rm", ["-rf", ".."]).returncode != 0, "reg:rm:dotdot")
+
+        crlf_manifest = tmp / "crlf.sha256"
+        crlf_manifest.write_bytes(f"{hashlib.sha256(b'keep\n').hexdigest()}  {same_f}\r\n".encode())
+        r.check(r.run("sha256sum", ["-c", str(crlf_manifest)]).returncode == 0, "reg:sha256sum:crlf")
+        crlf_b2 = tmp / "crlf.b2"
+        crlf_b2.write_bytes(f"{hashlib.blake2b(b'keep\n').hexdigest()}  {same_f}\r\n".encode())
+        r.check(r.run("b2sum", ["-c", str(crlf_b2)]).returncode == 0, "reg:b2sum:crlf")
 
         print(f"coreutils-cpp C++26 test summary: {r.passed} passed, {r.failed} failed.")
         return 0 if r.failed == 0 else 1

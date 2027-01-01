@@ -50,6 +50,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST\nPrint numbers from FIRST to LAST.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("seq (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-w" || arg == "--equal-width")) { equal_width = true; continue; }
         if (!opts_done && (arg == "-s" || arg == "--separator") && i + 1 < args.size()) { sep = args[++i]; continue; }
         nums.push_back(arg);

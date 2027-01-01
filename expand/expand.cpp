@@ -21,15 +21,15 @@ void expand_stream(std::istream& in, std::size_t tab_stop, bool initial_only) {
         for (char c : line) {
             if (c == '\t' && (!initial_only || in_leading)) {
                 const std::size_t spaces = tab_stop - (col % tab_stop);
-                std::cout << std::string(spaces, ' ');
+                std::print("{:>{}}", "", spaces);
                 col += spaces;
             } else {
                 if (c != ' ' && c != '\t') in_leading = false;
-                std::cout.put(c);
+                std::print("{}", c);
                 col = (c == '\b' && col > 0) ? (col - 1) : (col + 1);
             }
         }
-        if (!in.eof()) std::cout.put('\n');
+        if (!in.eof()) std::println("");
     }
 }
 
@@ -49,6 +49,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: expand [-i] [-t N] [FILE]...\nConvert tabs in each FILE to spaces.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("expand (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-i" || arg == "--initial")) { initial_only = true; continue; }
         if (!opts_done && arg == "-t" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);

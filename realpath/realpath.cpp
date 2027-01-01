@@ -25,6 +25,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: realpath [-emz] [--relative-to=DIR] FILE...\nPrint the resolved path.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("realpath (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-e" || arg == "--canonicalize-existing")) { must_exist = true; continue; }
         if (!opts_done && (arg == "-m" || arg == "--canonicalize-missing")) { must_exist = false; continue; }
         if (!opts_done && (arg == "-z" || arg == "--zero")) { zero = true; continue; }

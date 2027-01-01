@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -89,6 +90,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tail [-n [+]LINES | -c [+]BYTES] [-qv] [FILE]...");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("tail (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-n" || arg == "-c") && i + 1 < args.size()) {
             byte_mode = (arg == "-c");
             auto parsed = parse_count(args[++i]);

@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -71,9 +72,19 @@ std::string format_human(std::uint64_t bytes) {
                         : std::format("{:.0f}{}", val, units[idx]);
 }
 
+template <typename FileTime>
+std::chrono::sys_seconds to_sys_seconds(FileTime ft) {
+    using namespace std::chrono;
+    if constexpr (requires { clock_cast<system_clock>(ft); }) {
+        return floor<seconds>(clock_cast<system_clock>(ft));
+    } else {
+        return floor<seconds>(system_clock::now() + duration_cast<system_clock::duration>(ft - FileTime::clock::now()));
+    }
+}
+
 std::string format_time(fs::file_time_type ft) {
     using namespace std::chrono;
-    const auto sys_tp = floor<seconds>(system_clock::now() + duration_cast<system_clock::duration>(ft - fs::file_time_type::clock::now()));
+    const auto sys_tp = to_sys_seconds(ft);
     const auto days_tp = floor<days>(sys_tp);
     const year_month_day ymd{days_tp};
     const hh_mm_ss hms{sys_tp - days_tp};
@@ -184,6 +195,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: ls [-aA1lhFrRSt] [FILE]...\nList directory contents.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("ls (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 switch (c) {

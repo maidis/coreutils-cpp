@@ -21,7 +21,7 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
 
         auto flush_spaces = [&](bool emit_tabs) {
             if (!emit_tabs || pending_spaces == 0) {
-                if (pending_spaces > 0) std::cout << std::string(pending_spaces, ' ');
+                if (pending_spaces > 0) std::print("{:>{}}", "", pending_spaces);
                 pending_spaces = 0;
                 return;
             }
@@ -30,11 +30,11 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
             while (pending_spaces > 0) {
                 const std::size_t to_stop = tab_stop - (cur % tab_stop);
                 if (pending_spaces >= to_stop && (to_stop > 1 || pending_spaces > 1)) {
-                    std::cout.put('\t');
+                    std::print("\t");
                     cur += to_stop;
                     pending_spaces -= to_stop;
                 } else {
-                    std::cout.put(' ');
+                    std::print(" ");
                     ++cur;
                     --pending_spaces;
                 }
@@ -49,12 +49,12 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
             } else if (c == '\t' && active) {
                 const std::size_t adv = tab_stop - (col % tab_stop);
                 pending_spaces = 0;
-                std::cout.put('\t');
+                std::print("\t");
                 col += adv;
             } else {
                 flush_spaces(active);
                 in_leading = false;
-                std::cout.put(c);
+                std::print("{}", c);
                 col = (c == '\t') ? (col + (tab_stop - (col % tab_stop))) : (col + 1);
             }
         }
@@ -79,6 +79,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: unexpand [-a] [-t N] [FILE]...\nConvert spaces in each FILE to tabs.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("unexpand (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-a" || arg == "--all")) { convert_all = true; continue; }
         if (!opts_done && arg == "-t" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);

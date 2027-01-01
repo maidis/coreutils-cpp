@@ -1,0 +1,78 @@
+name: Setup Haiku x86_64 GCC 15.3 Cross-Toolchain
+description: Restores or builds the cached Haiku OS x86_64 GCC 15.3 cross-compiler toolchain.
+
+inputs:
+  toolchain-dir:
+    description: Installation directory for the Haiku cross-toolchain
+    required: false
+    default: /opt/haiku-gcc15
+
+runs:
+  using: composite
+  steps:
+    - name: Restore cached Haiku GCC 15.3 cross-toolchain
+      id: cache-toolchain
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.toolchain-dir }}
+        key: haiku-x86_64-gcc15.3-r1beta5-v1
+
+    - name: Build Haiku x86_64 GCC 15.3 cross-toolchain (cache miss only)
+      if: steps.cache-toolchain.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        HAIKU_TOOLCHAIN_DIR: ${{ inputs.toolchain-dir }}
+      run: |
+        set -euo pipefail
+        export LC_ALL=POSIX
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          bison flex texinfo gawk \
+          libgmp-dev libmpfr-dev libmpc-dev zlib1g-dev libzstd-dev
+
+        # 1. Extract Haiku R1/beta5 x86_64 sysroot (/system headers + libroot.so)
+        sudo mkdir -p "${HAIKU_TOOLCHAIN_DIR}/sysroot/boot"
+        sudo chown -R "$(id -u):$(id -g)" "${HAIKU_TOOLCHAIN_DIR}"
+        docker pull ghcr.io/haiku/cross-compiler:x86_64-r1beta5
+        CID=$(docker create ghcr.io/haiku/cross-compiler:x86_64-r1beta5)
+        docker cp "${CID}:/system" "${HAIKU_TOOLCHAIN_DIR}/sysroot/boot/system"
+        docker rm "${CID}"
+        # Allow GCC 15 in r1beta5 sysroot BeBuild.h (which originally capped __GNUC__ <= 14)
+        sed -i 's/__GNUC__ <= 14/__GNUC__ >= 4/' "${HAIKU_TOOLCHAIN_DIR}/sysroot/boot/system/develop/headers/os/BeBuild.h"
+
+        # 2. Fetch Haiku's official patched buildtools (GCC 15.3 + Binutils)
+        mkdir -p /tmp/haiku-build
+        git clone --depth=1 --branch master https://github.com/haiku/buildtools.git /tmp/haiku-build/buildtools
+        printf '#!/bin/sh\n' > /tmp/haiku-build/buildtools/binutils/missing
+        printf '#!/bin/sh\n' > /tmp/haiku-build/buildtools/gcc/missing
+        if [ -d /tmp/haiku-build/buildtools/gcc/isl ]; then
+          printf '#!/bin/sh\n' > /tmp/haiku-build/buildtools/gcc/isl/missing
+        fi
+
+        # 3. Build Binutils targeting x86_64-unknown-haiku
+        mkdir -p /tmp/haiku-build/obj-binutils
+        cd /tmp/haiku-build/obj-binutils
+        ../buildtools/binutils/configure \
+          --prefix="${HAIKU_TOOLCHAIN_DIR}" \
+          --target=x86_64-unknown-haiku \
+          --with-sysroot="${HAIKU_TOOLCHAIN_DIR}/sysroot" \
+          --disable-nls --disable-shared --disable-werror --disable-maintainer-mode
+        make -j"$(nproc)"
+        make install
+
+        # 4. Build GCC 15.3 (C + C++26, modern C++11+ ABI static libstdc++)
+        export PATH="${HAIKU_TOOLCHAIN_DIR}/bin:${PATH}"
+        mkdir -p /tmp/haiku-build/obj-gcc
+        cd /tmp/haiku-build/obj-gcc
+        ../buildtools/gcc/configure \
+          --prefix="${HAIKU_TOOLCHAIN_DIR}" \
+          --target=x86_64-unknown-haiku \
+          --with-sysroot="${HAIKU_TOOLCHAIN_DIR}/sysroot" \
+          --disable-nls --disable-shared --with-system-zlib \
+          --enable-languages=c,c++ --enable-lto --enable-frame-pointer \
+          --enable-__cxa-atexit --enable-threads=posix \
+          --disable-maintainer-mode --disable-multilib \
+          --disable-libgomp --disable-libatomic
+        make -j"$(nproc)" all-gcc all-target-libgcc all-target-libstdc++-v3
+        make install-gcc install-target-libgcc install-target-libstdc++-v3
+        rm -rf /tmp/haiku-build

@@ -25,6 +25,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: cp [-rRnuv] SOURCE... DEST\nCopy SOURCE to DEST, or multiple SOURCE(s) to DIRECTORY.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("cp (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'r' || c == 'R') recursive = true;
@@ -58,6 +59,11 @@ int main(int argc, char* argv[]) {
             std::println(stderr, "cp: cannot stat '{}': No such file or directory", src.string());
             return false;
         }
+        if (fs::exists(dst, ec) && !ec && fs::equivalent(src, dst, ec) && !ec) {
+            std::println(stderr, "cp: '{}' and '{}' are the same file", src.string(), dst.string());
+            return false;
+        }
+        ec.clear();
         if (fs::is_directory(src, ec) && !recursive) {
             std::println(stderr, "cp: -r not specified; omitting directory '{}'", src.string());
             return false;
@@ -85,10 +91,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    auto leaf_name = [](const fs::path& p) -> fs::path {
+        const fs::path clean = p.lexically_normal();
+        return clean.filename().empty() ? clean.parent_path().filename() : clean.filename();
+    };
+
     int status = 0;
     if (dest_is_dir) {
         for (std::size_t i = 0; i + 1 < operands.size(); ++i) {
-            if (!copy_one(operands[i], dest / operands[i].filename())) status = 1;
+            if (!copy_one(operands[i], dest / leaf_name(operands[i]))) status = 1;
         }
     } else {
         if (!copy_one(operands[0], dest)) status = 1;

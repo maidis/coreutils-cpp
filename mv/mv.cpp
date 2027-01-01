@@ -23,6 +23,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: mv [-fnv] SOURCE... DEST\nRename SOURCE to DEST, or move SOURCE(s) to DIRECTORY.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("mv (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'n') no_clobber = true;
@@ -52,10 +53,17 @@ int main(int argc, char* argv[]) {
         if (no_clobber && fs::exists(fs::symlink_status(dst, ec))) {
             return true;
         }
+        if (fs::exists(fs::symlink_status(dst, ec)) && !ec && fs::equivalent(src, dst, ec) && !ec) {
+            std::println(stderr, "mv: '{}' and '{}' are the same file", src.string(), dst.string());
+            return false;
+        }
+        ec.clear();
         fs::rename(src, dst, ec);
         if (ec == std::errc::cross_device_link) {
             ec.clear();
-            fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            fs::copy(src, dst,
+                     fs::copy_options::recursive | fs::copy_options::overwrite_existing | fs::copy_options::copy_symlinks,
+                     ec);
             if (!ec) fs::remove_all(src, ec);
         }
         if (ec) {
@@ -75,10 +83,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    auto leaf_name = [](const fs::path& p) -> fs::path {
+        const fs::path clean = p.lexically_normal();
+        return clean.filename().empty() ? clean.parent_path().filename() : clean.filename();
+    };
+
     int status = 0;
     if (dest_is_dir) {
         for (std::size_t i = 0; i + 1 < operands.size(); ++i) {
-            if (!move_one(operands[i], dest / operands[i].filename())) status = 1;
+            if (!move_one(operands[i], dest / leaf_name(operands[i]))) status = 1;
         }
     } else {
         if (!move_one(operands[0], dest)) status = 1;

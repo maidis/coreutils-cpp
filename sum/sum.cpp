@@ -72,14 +72,17 @@ int main(int argc, char* argv[]) {
     bool sysv = false;
     std::vector<std::string_view> files;
 
+    bool opts_done = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string_view arg(args[i]);
-        if (arg == "--help") {
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
             std::println("Usage: sum [-r | -s] [FILE]...\nPrint BSD (-r) or SysV (-s) 16-bit checksum and block count.");
             return 0;
         }
-        if (arg == "-r") { sysv = false; continue; }
-        if (arg == "-s" || arg == "--sysv") { sysv = true; continue; }
+        if (!opts_done && arg =="--version") { std::println("sum (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "-r") { sysv = false; continue; }
+        if (!opts_done && (arg == "-s" || arg == "--sysv")) { sysv = true; continue; }
         files.push_back(arg);
     }
 

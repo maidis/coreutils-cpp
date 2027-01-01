@@ -44,9 +44,19 @@ std::string format_perms(fs::file_status st) {
                        bit(fs::perms::others_read, 'r'), bit(fs::perms::others_write, 'w'), bit(fs::perms::others_exec, 'x'));
 }
 
+template <typename FileTime>
+std::chrono::sys_seconds to_sys_seconds(FileTime ft) {
+    using namespace std::chrono;
+    if constexpr (requires { clock_cast<system_clock>(ft); }) {
+        return floor<seconds>(clock_cast<system_clock>(ft));
+    } else {
+        return floor<seconds>(system_clock::now() + duration_cast<system_clock::duration>(ft - FileTime::clock::now()));
+    }
+}
+
 std::string format_mtime(fs::file_time_type ft) {
     using namespace std::chrono;
-    const auto sys_tp = floor<seconds>(system_clock::now() + duration_cast<system_clock::duration>(ft - fs::file_time_type::clock::now()));
+    const auto sys_tp = to_sys_seconds(ft);
     const auto d = floor<days>(sys_tp);
     const year_month_day ymd{d};
     const hh_mm_ss hms{sys_tp - d};
@@ -73,6 +83,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: stat [-L] [-c FORMAT] FILE...\nDisplay file metadata via std::filesystem.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("stat (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-L" || arg == "--dereference")) { dereference = true; continue; }
         if (!opts_done && (arg == "-c" || arg == "--format") && i + 1 < args.size()) {
             fmt = args[++i];

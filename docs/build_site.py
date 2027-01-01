@@ -682,7 +682,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           id: 1,
           language: 'c++',
           source: code,
-          compilers: [{ id: 'g151', options: '-std=c++26 -O2 -Wall -Wextra -Wpedantic' }]
+          compilers: [{ id: 'g153', options: '-std=c++26 -O2 -Wall -Wextra -Wpedantic' }]
         }]
       };
       const bytes = new TextEncoder().encode(JSON.stringify(clientState));
@@ -691,7 +691,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       return 'https://godbolt.org/clientstate/' + encodeURIComponent(btoa(bin));
     }
 
-    function openItem(item) {
+    function openItem(item, updateHash = true) {
       activeCode = item.code;
       dlgTitle.textContent = `${item.path} (${item.lines} lines)`;
       compileCmd.textContent = `g++ -std=c++26 -O2 -Wall -Wextra -Wpedantic ${item.path} -o ${item.name}`;
@@ -699,7 +699,10 @@ HTML_TEMPLATE = r"""<!doctype html>
       ghLink.href = `https://github.com/maidis/coreutils-cpp/blob/main/${item.path}`;
       ceLink.href = godboltUrl(item.code);
       copyBtn.textContent = 'Copy Source';
-      viewer.showModal();
+      if (updateHash && location.hash !== `#${item.name}`) {
+        history.replaceState(null, '', `#${item.name}`);
+      }
+      if (!viewer.open) viewer.showModal();
     }
 
     function render() {
@@ -768,6 +771,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     });
     document.getElementById('close-btn').addEventListener('click', () => viewer.close());
     viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+    viewer.addEventListener('close', () => {
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    });
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(activeCode);
@@ -783,7 +789,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
     });
 
+    function openFromHash() {
+      const target = decodeURIComponent(location.hash.replace(/^#/, ''));
+      if (!target) return;
+      const found = DATA.find(item => item.name === target);
+      if (found) openItem(found, false);
+    }
+    window.addEventListener('hashchange', openFromHash);
+
     render();
+    openFromHash();
   </script>
 </body>
 </html>

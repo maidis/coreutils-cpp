@@ -136,13 +136,16 @@ int main(int argc, char* argv[]) {
     bool exponents = false;
     std::vector<std::string_view> nums;
 
+    bool opts_done = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string_view arg(args[i]);
-        if (arg == "--help") {
+        if (!opts_done && arg == "--") { opts_done = true; continue; }
+        if (!opts_done && arg == "--help") {
             std::println("Usage: factor [-h|--exponents] [NUMBER]...\nPrint the prime factors of each integer.");
             return 0;
         }
-        if (arg == "-h" || arg == "--exponents") { exponents = true; continue; }
+        if (!opts_done && arg =="--version") { std::println("factor (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && (arg == "-h" || arg == "--exponents")) { exponents = true; continue; }
         nums.push_back(arg);
     }
 

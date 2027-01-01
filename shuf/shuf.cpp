@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 int main(int argc, char* argv[]) {
@@ -30,6 +31,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: shuf [-er] [-n COUNT] [-i LO-HI] [FILE | ARG...]");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("shuf (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-e") { echo_mode = true; continue; }
         if (!opts_done && arg == "-r") { repeat = true; continue; }
         if (!opts_done && arg == "-n" && i + 1 < args.size()) {

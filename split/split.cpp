@@ -44,6 +44,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: split [-l LINES | -b BYTES] [-d] [-a LEN] [FILE [PREFIX]]");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("split (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-d") { numeric_suffix = true; continue; }
         if (!opts_done && arg.starts_with("--additional-suffix=")) { extra_suffix = std::string(arg.substr(20)); continue; }
         if (!opts_done && (arg == "-l" || arg == "-b" || arg == "-a") && i + 1 < args.size()) {

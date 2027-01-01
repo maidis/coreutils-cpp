@@ -15,6 +15,11 @@ bool is_root_path(const std::filesystem::path& p) {
     return !ec && canon == canon.root_path();
 }
 
+bool is_dot_or_dotdot(const std::filesystem::path& p) {
+    const auto fn = p.filename();
+    return fn == "." || fn == "..";
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -35,6 +40,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: rm [-fdrRv] FILE...\nRemove (unlink) the FILE(s).");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("rm (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'f') force = true;
@@ -59,6 +65,11 @@ int main(int argc, char* argv[]) {
 
     int status = 0;
     for (const auto& target : targets) {
+        if (is_dot_or_dotdot(target)) {
+            std::println(stderr, "rm: refusing to remove '.' or '..' directory: skipping '{}'", target.string());
+            status = 1;
+            continue;
+        }
         if (is_root_path(target)) {
             std::println(stderr, "rm: refusing to operate recursively on root '{}'", target.string());
             status = 1;

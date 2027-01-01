@@ -22,6 +22,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: comm [-123] FILE1 FILE2\nCompare sorted files FILE1 and FILE2 line by line.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("comm (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == '1') hide1 = true;

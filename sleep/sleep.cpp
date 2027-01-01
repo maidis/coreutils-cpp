@@ -68,6 +68,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: sleep NUMBER[SUFFIX]...\nPause for NUMBER seconds (suffix: s, m, h, d).");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("sleep (coreutils-cpp C++26)"); return 0; }
     if (argc < 2) {
         std::println(stderr, "sleep: missing operand");
         return 1;

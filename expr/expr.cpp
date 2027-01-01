@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -191,6 +192,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: expr EXPRESSION\nEvaluate expression and print result to stdout.");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("expr (coreutils-cpp C++26)"); return 0; }
     if (argc < 2) {
         std::println(stderr, "expr: missing operand");
         return 2;

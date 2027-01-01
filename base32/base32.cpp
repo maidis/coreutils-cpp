@@ -96,6 +96,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: base32 [-di] [-w COLS] [FILE]\nBase32 encode or decode FILE or standard input.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("base32 (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-d" || arg == "--decode")) { do_decode = true; continue; }
         if (!opts_done && (arg == "-i" || arg == "--ignore-garbage")) { ignore_garbage = true; continue; }
         if (!opts_done && (arg == "-w" || arg == "--wrap") && i + 1 < args.size()) {
@@ -104,6 +105,14 @@ int main(int argc, char* argv[]) {
             if (ec != std::errc{} || ptr != v.data() + v.size()) {
                 std::println(stderr, "base32: invalid wrap size '{}'", v);
                 return 1;
+            }
+            continue;
+        }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
+            for (char c : arg.substr(1)) {
+                if (c == 'd') do_decode = true;
+                else if (c == 'i') ignore_garbage = true;
+                else { std::println(stderr, "base32: invalid option -- '{}'", c); return 1; }
             }
             continue;
         }

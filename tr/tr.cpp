@@ -1,6 +1,7 @@
 // tr — translate, squeeze, and/or delete characters from standard input.
 // C++26 showcase: std::array<unsigned char, 256> O(1) lookup table, std::numeric::iota, POSIX classes.
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <iostream>
@@ -85,6 +86,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tr [-cds] SET1 [SET2]\nTranslate, squeeze, and/or delete characters from stdin.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("tr (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'c' || c == 'C') complement = true;

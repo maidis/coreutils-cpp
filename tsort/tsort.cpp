@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 int main(int argc, char* argv[]) {
@@ -17,6 +18,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: tsort [FILE]\nWrite totally ordered list consistent with partial ordering in FILE.");
         return 0;
     }
+    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("tsort (coreutils-cpp C++26)"); return 0; }
 
     std::ifstream fin;
     std::istream* in = &std::cin;

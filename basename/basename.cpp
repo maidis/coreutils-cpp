@@ -47,6 +47,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: basename [-az] [-s SUFFIX] NAME...\nStrip directory and suffix from filenames.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("basename (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-a" || arg == "--multiple")) { multiple = true; continue; }
         if (!opts_done && (arg == "-z" || arg == "--zero")) { zero = true; continue; }
         if (!opts_done && (arg == "-s" || arg == "--suffix") && i + 1 < args.size()) {

@@ -24,6 +24,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: rmdir [-pv] [--ignore-fail-on-non-empty] DIRECTORY...");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("rmdir (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "--ignore-fail-on-non-empty") { ignore_non_empty = true; continue; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {

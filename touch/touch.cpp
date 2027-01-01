@@ -25,6 +25,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: touch [-c] [-r REF_FILE] FILE...\nUpdate modification time of each FILE.");
             return 0;
         }
+        if (!opts_done && arg =="--version") { std::println("touch (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-c" || arg == "--no-create")) { no_create = true; continue; }
         if (!opts_done && (arg == "-r" || arg == "--reference") && i + 1 < args.size()) {
             ref_file = args[++i];
