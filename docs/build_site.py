@@ -109,28 +109,93 @@ def scan_utilities(repo_root: Path) -> list[dict]:
     return items
 
 
-HTML_TEMPLATE = """<!doctype html>
+HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>coreutils-cpp — Modern C++26 Standard Library Book</title>
   <meta name="description" content="Interactive textbook showcase of 66 standalone, single-file, zero-dependency ISO C++26 Core Utilities.">
+  <script>
+    (function () {
+      try {
+        const saved = localStorage.getItem('cu-theme');
+        if (saved && saved !== 'auto') document.documentElement.dataset.theme = saved;
+      } catch {}
+    })();
+  </script>
   <style>
     :root {
       color-scheme: light dark;
       --bg: light-dark(#f8fafc, #0b1120);
       --surface: light-dark(#ffffff, #111827);
       --surface-alt: light-dark(#f1f5f9, #1e293b);
+      --code-bg: light-dark(#f6f8fa, #0d1322);
       --text: light-dark(#0f172a, #e2e8f0);
       --muted: light-dark(#475569, #94a3b8);
       --border: light-dark(#cbd5e1, #334155);
       --accent: light-dark(#2563eb, #60a5fa);
       --accent-soft: light-dark(#dbeafe, #1e3a8a);
       --ok: light-dark(#15803d, #4ade80);
+      --syn-kw: light-dark(#cf222e, #ff7b72);
+      --syn-type: light-dark(#953800, #ffa657);
+      --syn-std: light-dark(#0550ae, #79c0ff);
+      --syn-fn: light-dark(#8250df, #d2a8ff);
+      --syn-str: light-dark(#0a3069, #a5d6ff);
+      --syn-num: light-dark(#116329, #7ee787);
+      --syn-com: light-dark(#6e7781, #8b949e);
+      --syn-pre: light-dark(#8250df, #c084fc);
       --radius: 12px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f8fafc; --surface: #ffffff; --surface-alt: #f1f5f9; --code-bg: #f6f8fa;
+      --text: #0f172a; --muted: #475569; --border: #cbd5e1;
+      --accent: #2563eb; --accent-soft: #dbeafe; --ok: #15803d;
+      --syn-kw: #cf222e; --syn-type: #953800; --syn-std: #0550ae; --syn-fn: #8250df;
+      --syn-str: #0a3069; --syn-num: #116329; --syn-com: #6e7781; --syn-pre: #8250df;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1120; --surface: #111827; --surface-alt: #1e293b; --code-bg: #0d1322;
+      --text: #e2e8f0; --muted: #94a3b8; --border: #334155;
+      --accent: #60a5fa; --accent-soft: #1e3a8a; --ok: #4ade80;
+      --syn-kw: #ff7b72; --syn-type: #ffa657; --syn-std: #79c0ff; --syn-fn: #d2a8ff;
+      --syn-str: #a5d6ff; --syn-num: #7ee787; --syn-com: #8b949e; --syn-pre: #c084fc;
+    }
+    :root[data-theme="nord"] {
+      color-scheme: dark;
+      --bg: #2e3440; --surface: #3b4252; --surface-alt: #434c5e; --code-bg: #272c36;
+      --text: #eceff4; --muted: #aeb8cc; --border: #4c566a;
+      --accent: #88c0d0; --accent-soft: #354c5a; --ok: #a3be8c;
+      --syn-kw: #81a1c1; --syn-type: #ebcb8b; --syn-std: #88c0d0; --syn-fn: #8fbcbb;
+      --syn-str: #a3be8c; --syn-num: #b48ead; --syn-com: #7b88a1; --syn-pre: #d08770;
+    }
+    :root[data-theme="dracula"] {
+      color-scheme: dark;
+      --bg: #21222c; --surface: #282a36; --surface-alt: #343746; --code-bg: #1e1f29;
+      --text: #f8f8f2; --muted: #9aa2c0; --border: #44475a;
+      --accent: #bd93f9; --accent-soft: #3d315b; --ok: #50fa7b;
+      --syn-kw: #ff79c6; --syn-type: #8be9fd; --syn-std: #8be9fd; --syn-fn: #50fa7b;
+      --syn-str: #f1fa8c; --syn-num: #bd93f9; --syn-com: #6272a4; --syn-pre: #ffb86c;
+    }
+    :root[data-theme="gruvbox"] {
+      color-scheme: dark;
+      --bg: #1d2021; --surface: #282828; --surface-alt: #3c3836; --code-bg: #1b1d1e;
+      --text: #ebdbb2; --muted: #a89984; --border: #504945;
+      --accent: #fe8019; --accent-soft: #4e341c; --ok: #b8bb26;
+      --syn-kw: #fb4934; --syn-type: #fabd2f; --syn-std: #8ec07c; --syn-fn: #83a598;
+      --syn-str: #b8bb26; --syn-num: #d3869b; --syn-com: #928374; --syn-pre: #fe8019;
+    }
+    :root[data-theme="solarized-light"] {
+      color-scheme: light;
+      --bg: #fdf6e3; --surface: #f7f0dc; --surface-alt: #eee8d5; --code-bg: #fdf6e3;
+      --text: #073642; --muted: #586e75; --border: #d5ceb8;
+      --accent: #268bd2; --accent-soft: #d9ecf8; --ok: #859900;
+      --syn-kw: #859900; --syn-type: #b58900; --syn-std: #268bd2; --syn-fn: #cb4b16;
+      --syn-str: #2aa198; --syn-num: #d33682; --syn-com: #93a1a1; --syn-pre: #6c71c4;
     }
     * { box-sizing: border-box; }
     body {
@@ -284,15 +349,43 @@ HTML_TEMPLATE = """<!doctype html>
     }
     pre.code {
       margin: 0;
-      padding: 1rem;
+      padding: .9rem 1rem;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--bg);
+      background: var(--code-bg);
       font-family: var(--mono);
       font-size: .82rem;
-      line-height: 1.48;
+      line-height: 1.52;
       overflow-x: auto;
       tab-size: 4;
+    }
+    .code-line { display: block; white-space: pre; }
+    .ln {
+      display: inline-block;
+      width: 3.1ch;
+      margin-right: 1.25ch;
+      text-align: right;
+      color: var(--muted);
+      opacity: .58;
+      user-select: none;
+    }
+    .tok-kw   { color: var(--syn-kw); font-weight: 600; }
+    .tok-type { color: var(--syn-type); }
+    .tok-std  { color: var(--syn-std); }
+    .tok-fn   { color: var(--syn-fn); }
+    .tok-str  { color: var(--syn-str); }
+    .tok-num  { color: var(--syn-num); }
+    .tok-com  { color: var(--syn-com); font-style: italic; }
+    .tok-pre  { color: var(--syn-pre); font-weight: 600; }
+    .theme-select {
+      font: inherit;
+      font-size: .88rem;
+      padding: .46rem .72rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      cursor: pointer;
     }
     footer {
       border-top: 1px solid var(--border);
@@ -319,6 +412,15 @@ HTML_TEMPLATE = """<!doctype html>
           </p>
         </div>
         <nav class="nav-links" aria-label="Project links">
+          <select id="theme" class="theme-select" aria-label="Color theme">
+            <option value="auto">Theme: Auto</option>
+            <option value="light">Theme: Light</option>
+            <option value="dark">Theme: Dark</option>
+            <option value="nord">Theme: Nord</option>
+            <option value="dracula">Theme: Dracula</option>
+            <option value="gruvbox">Theme: Gruvbox</option>
+            <option value="solarized-light">Theme: Solarized Light</option>
+          </select>
           <a class="btn btn-primary" href="https://github.com/maidis/coreutils-cpp">GitHub Repo</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/CPP26_GUIDE.md">Learning Guide</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/PERFORMANCE.md">Benchmarks</a>
@@ -399,6 +501,7 @@ HTML_TEMPLATE = """<!doctype html>
     const qEl = document.getElementById('q');
     const catEl = document.getElementById('cat');
     const lvlEl = document.getElementById('lvl');
+    const themeEl = document.getElementById('theme');
     const chipsEl = document.getElementById('chips');
     const viewer = document.getElementById('viewer');
     const dlgTitle = document.getElementById('dlg-title');
@@ -408,6 +511,154 @@ HTML_TEMPLATE = """<!doctype html>
     const ceLink = document.getElementById('ce-link');
     const copyBtn = document.getElementById('copy-btn');
     let activeCode = '';
+
+    // Initialize and persist color theme selector
+    themeEl.value = document.documentElement.dataset.theme || 'auto';
+    themeEl.addEventListener('change', () => {
+      const val = themeEl.value;
+      if (val === 'auto') delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = val;
+      try { localStorage.setItem('cu-theme', val); } catch {}
+    });
+
+    const CPP_KW = new Set([
+      'alignas','alignof','auto','break','case','catch','class','concept','const',
+      'consteval','constexpr','constinit','const_cast','continue','co_await','co_return',
+      'co_yield','decltype','default','delete','do','dynamic_cast','else','enum','explicit',
+      'export','extern','false','for','friend','goto','if','import','inline','module',
+      'mutable','namespace','new','noexcept','nullptr','operator','private','protected',
+      'public','reinterpret_cast','requires','return','sizeof','static','static_assert',
+      'static_cast','struct','switch','template','this','thread_local','throw','true','try',
+      'typedef','typeid','typename','union','using','virtual','volatile','while','final','override'
+    ]);
+    const CPP_TYPES = new Set([
+      'bool','char','char8_t','char16_t','char32_t','double','float','int','long','short',
+      'signed','unsigned','void','wchar_t','size_t','ptrdiff_t','int8_t','int16_t','int32_t',
+      'int64_t','uint8_t','uint16_t','uint32_t','uint64_t','uintmax_t','intmax_t','streamsize'
+    ]);
+
+    function escHtml(s) {
+      return s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    }
+
+    function highlightCpp(code) {
+      const n = code.length;
+      let i = 0;
+      let out = '';
+      const span = (cls, txt) =>
+        txt.split('\n').map(part => `<span class="${cls}">${escHtml(part)}</span>`).join('\n');
+
+      while (i < n) {
+        const ch = code[i];
+
+        // Line comment
+        if (ch === '/' && code[i + 1] === '/') {
+          let j = i + 2;
+          while (j < n && code[j] !== '\n') ++j;
+          out += span('tok-com', code.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Block comment
+        if (ch === '/' && code[i + 1] === '*') {
+          let j = i + 2;
+          while (j + 1 < n && !(code[j] === '*' && code[j + 1] === '/')) ++j;
+          j = Math.min(n, j + 2);
+          out += span('tok-com', code.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Preprocessor directive (#include <...>)
+        if (ch === '#' && (i === 0 || code[i - 1] === '\n' || /^[ \t]*$/.test(code.slice(code.lastIndexOf('\n', i - 1) + 1, i)))) {
+          let j = i + 1;
+          while (j < n && /[a-zA-Z_]/.test(code[j])) ++j;
+          const dir = code.slice(i, j);
+          out += span('tok-pre', dir);
+          i = j;
+          if (dir === '#include') {
+            let k = i;
+            while (k < n && (code[k] === ' ' || code[k] === '\t')) ++k;
+            out += code.slice(i, k);
+            i = k;
+            if (code[i] === '<' || code[i] === '"') {
+              const endCh = code[i] === '<' ? '>' : '"';
+              let e = i + 1;
+              while (e < n && code[e] !== endCh && code[e] !== '\n') ++e;
+              if (e < n && code[e] === endCh) ++e;
+              out += span('tok-str', code.slice(i, e));
+              i = e;
+            }
+          }
+          continue;
+        }
+        // Raw string literal R"delim(...)delim"
+        if (ch === 'R' && code[i + 1] === '"') {
+          let d = i + 2;
+          while (d < n && code[d] !== '(' && code[d] !== '\n') ++d;
+          if (code[d] === '(') {
+            const closing = ')' + code.slice(i + 2, d) + '"';
+            const endIdx = code.indexOf(closing, d + 1);
+            const j = endIdx >= 0 ? endIdx + closing.length : n;
+            out += span('tok-str', code.slice(i, j));
+            i = j;
+            continue;
+          }
+        }
+        // String or char literal
+        if (ch === '"' || ch === "'") {
+          let j = i + 1;
+          while (j < n && code[j] !== ch && code[j] !== '\n') {
+            if (code[j] === '\\' && j + 1 < n) j += 2;
+            else ++j;
+          }
+          if (j < n && code[j] === ch) ++j;
+          out += span('tok-str', code.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Numeric literal
+        if ((ch >= '0' && ch <= '9') && (i === 0 || !/[a-zA-Z0-9_]/.test(code[i - 1]))) {
+          let j = i + 1;
+          while (j < n && /[0-9a-fA-FxXbB._uUlLfF']/.test(code[j])) ++j;
+          out += span('tok-num', code.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Identifiers, keywords, std::*, types, function calls
+        if (/[a-zA-Z_]/.test(ch)) {
+          let j = i + 1;
+          while (j < n && /[a-zA-Z0-9_]/.test(code[j])) ++j;
+          const word = code.slice(i, j);
+          if ((word === 'std' || word === 'fs') && code[j] === ':' && code[j + 1] === ':') {
+            let k = j + 2;
+            while (k < n && /[a-zA-Z0-9_:]/.test(code[k])) ++k;
+            out += span('tok-std', code.slice(i, k));
+            i = k;
+            continue;
+          }
+          if (CPP_KW.has(word)) {
+            out += span('tok-kw', word);
+          } else if (CPP_TYPES.has(word) || /^[A-Z][a-zA-Z0-9_]*$/.test(word)) {
+            out += span('tok-type', word);
+          } else if (code[j] === '(') {
+            out += span('tok-fn', word);
+          } else {
+            out += escHtml(word);
+          }
+          i = j;
+          continue;
+        }
+
+        out += escHtml(ch);
+        ++i;
+      }
+
+      const lines = out.split('\n');
+      if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+      return lines
+        .map((line, idx) => `<span class="code-line"><span class="ln">${idx + 1}</span>${line}</span>`)
+        .join('');
+    }
 
     for (const f of FEATURE_LIST) {
       const btn = document.createElement('button');
@@ -444,7 +695,7 @@ HTML_TEMPLATE = """<!doctype html>
       activeCode = item.code;
       dlgTitle.textContent = `${item.path} (${item.lines} lines)`;
       compileCmd.textContent = `g++ -std=c++26 -O2 -Wall -Wextra -Wpedantic ${item.path} -o ${item.name}`;
-      codeBox.textContent = item.code;
+      codeBox.innerHTML = highlightCpp(item.code);
       ghLink.href = `https://github.com/maidis/coreutils-cpp/blob/main/${item.path}`;
       ceLink.href = godboltUrl(item.code);
       copyBtn.textContent = 'Copy Source';
