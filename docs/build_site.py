@@ -406,6 +406,97 @@ HTML_TEMPLATE = r"""<!doctype html>
       font-size: .88rem;
       text-align: center;
     }
+    .btn-play {
+      background: color-mix(in srgb, var(--ok) 18%, var(--surface-alt));
+      border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .btn-play:hover { background: color-mix(in srgb, var(--ok) 26%, var(--surface-alt)); }
+    dialog#playground { width: min(1140px, calc(100vw - 1.5rem)); max-height: 90vh; }
+    .pg-presets {
+      display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
+      padding: .55rem 1.15rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: .8rem;
+    }
+    .pg-presets .chip { padding: .24rem .62rem; font-size: .78rem; }
+    .pg-status {
+      font-family: var(--mono); font-size: .76rem;
+      padding: .2rem .55rem; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+    }
+    .pg-status.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+    .pg-status.busy { color: var(--accent); border-color: var(--accent); }
+    .pg-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
+      height: min(64vh, 560px);
+    }
+    @media (max-width: 820px) {
+      .pg-split { grid-template-columns: 1fr; height: auto; }
+      .pg-term { height: 46vh; }
+      .pg-fs { max-height: 30vh; border-left: none; border-top: 1px solid var(--border); }
+    }
+    .pg-term {
+      display: flex; flex-direction: column; min-height: 0;
+      background: var(--code-bg);
+      font-family: var(--mono); font-size: .83rem;
+    }
+    .pg-log {
+      flex: 1; overflow-y: auto; padding: .85rem 1rem;
+      line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    .pg-entry { margin-bottom: .75rem; }
+    .pg-cmd-line { color: var(--accent); font-weight: 600; }
+    .pg-cmd-meta { font-size: .72rem; color: var(--muted); font-weight: 400; margin-left: .5rem; }
+    .pg-out { color: var(--text); margin: .15rem 0 0; }
+    .pg-err { color: var(--syn-kw); margin: .15rem 0 0; }
+    .pg-note { color: var(--muted); font-style: italic; font-size: .78rem; }
+    .pg-prompt-bar {
+      display: flex; align-items: center; gap: .5rem;
+      padding: .55rem .85rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .pg-prompt-lbl { color: var(--ok); font-weight: 600; white-space: nowrap; font-size: .82rem; }
+    .pg-prompt-bar input {
+      flex: 1; min-width: 0; font-family: var(--mono); font-size: .84rem;
+      background: transparent; border: none; color: var(--text); outline: none;
+    }
+    .pg-fs {
+      display: flex; flex-direction: column; min-height: 0;
+      border-left: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--mono); font-size: .78rem;
+    }
+    .pg-fs-head {
+      padding: .55rem .8rem; font-weight: 600; font-size: .78rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .pg-tree { flex: 1; overflow-y: auto; padding: .5rem .65rem; }
+    .pg-node {
+      display: flex; justify-content: space-between; align-items: center; gap: .4rem;
+      padding: .22rem .4rem; border-radius: 6px; cursor: pointer;
+    }
+    .pg-node:hover { background: var(--surface-alt); }
+    .pg-node.dir { color: var(--accent); font-weight: 600; cursor: default; }
+    .pg-node.link { color: var(--syn-fn); }
+    .pg-node-sz { color: var(--muted); font-size: .72rem; flex-shrink: 0; }
+    .pg-preview {
+      border-top: 1px solid var(--border);
+      background: var(--code-bg);
+      padding: .55rem .75rem;
+      max-height: 38%;
+      overflow: auto;
+      font-size: .75rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .pg-preview-title { color: var(--muted); font-size: .72rem; margin-bottom: .3rem; }
     @media (prefers-reduced-motion: reduce) {
       .card { transition: none; }
       .card:hover { transform: none; }
@@ -433,6 +524,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <option value="gruvbox">Theme: Gruvbox</option>
             <option value="solarized-light">Theme: Solarized Light</option>
           </select>
+          <button type="button" id="open-pg-btn" class="btn btn-play">&#9654; Interactive Playground (Wasm)</button>
           <a class="btn btn-primary" href="https://github.com/maidis/coreutils-cpp">GitHub Repo</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/blog/pure-cpp26-coreutils-field-report.md">Field Report</a>
           <a class="btn" href="https://github.com/maidis/coreutils-cpp/blob/main/docs/blog/legacy-cpp-vs-modern-cpp26.md">Legacy vs C++26</a>
@@ -486,6 +578,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       <div class="dlg-actions">
         <button type="button" class="btn" id="prev-btn" aria-label="Previous utility">&larr; Prev</button>
         <button type="button" class="btn" id="next-btn" aria-label="Next utility">Next &rarr;</button>
+        <button type="button" class="btn btn-play" id="try-pg-btn">&#9654; Try in Playground</button>
         <button type="button" class="btn" id="copy-btn">Copy Source</button>
         <a class="btn" id="gh-link" target="_blank" rel="noopener">GitHub</a>
         <a class="btn btn-primary" id="ce-link" target="_blank" rel="noopener">Open in Compiler Explorer</a>
@@ -495,6 +588,44 @@ HTML_TEMPLATE = r"""<!doctype html>
     <div class="dlg-body">
       <div class="compile-cmd" id="compile-cmd"></div>
       <pre class="code"><code id="code-box"></code></pre>
+    </div>
+  </dialog>
+
+  <dialog id="playground" aria-labelledby="pg-title">
+    <div class="dlg-head">
+      <div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap">
+        <h2 class="dlg-title" id="pg-title">C++26 WebAssembly Playground</h2>
+        <span class="pg-status" id="pg-status">Idle</span>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="pg-stop" disabled>Stop (Ctrl+C)</button>
+        <button type="button" class="btn" id="pg-reset-fs">Reset FS</button>
+        <button type="button" class="btn" id="pg-clear">Clear</button>
+        <button type="button" class="btn" id="pg-close" aria-label="Close playground">Close</button>
+      </div>
+    </div>
+    <div class="pg-presets" id="pg-presets">
+      <span style="color:var(--muted);font-weight:600">Try:</span>
+    </div>
+    <div class="pg-split">
+      <div class="pg-term">
+        <div class="pg-log" id="pg-log" role="log" aria-live="polite"></div>
+        <form class="pg-prompt-bar" id="pg-form" autocomplete="off">
+          <span class="pg-prompt-lbl" id="pg-prompt">demo@cpp26:~$</span>
+          <input id="pg-in" type="text" spellcheck="false" placeholder="Type any of 66 C++26 commands (Tab to complete, help for list)..." aria-label="Shell command input">
+          <button type="submit" class="btn btn-primary" style="padding:.3rem .65rem;font-size:.78rem">Run</button>
+        </form>
+      </div>
+      <aside class="pg-fs" aria-label="Virtual filesystem explorer">
+        <div class="pg-fs-head">
+          <span>Virtual FS (/home/demo)</span>
+          <span style="color:var(--muted);font-weight:400">MEMFS</span>
+        </div>
+        <div class="pg-tree" id="pg-tree"></div>
+        <div class="pg-preview" id="pg-preview">
+          <div class="pg-preview-title">Click any file above to inspect contents</div>
+        </div>
+      </aside>
     </div>
   </dialog>
 
@@ -531,6 +662,85 @@ HTML_TEMPLATE = r"""<!doctype html>
     let activeCode = '';
     let currentFiltered = DATA;
     let activeName = '';
+
+    const PG_EXAMPLES = {
+      b2sum: 'b2sum -l 256 README.txt',
+      base32: 'echo "Modern C++26" | base32 && echo "Modern C++26" | base32 | base32 -d',
+      base64: 'base64 data/hello.bin && base64 data/hello.bin | base64 -d | od -tx1',
+      basename: 'basename -s .cpp sha256sum/sha256sum.cpp',
+      cat: 'cat -n notes.txt',
+      chmod: 'chmod 600 notes.txt && ls -l notes.txt',
+      cksum: 'cksum README.txt scores.csv',
+      comm: 'comm docs/a.txt docs/b.txt',
+      cp: 'cp README.txt copy.txt && ls -lh README.txt copy.txt',
+      csplit: 'csplit -f chunk_ logs/app.log /ERROR/ && ls -lh chunk_*',
+      cut: 'cut -d, -f1,3 scores.csv',
+      date: 'date -u && date -d 2026-01-01T00:00:00Z +%A,%Y-%m-%d',
+      df: 'df -h .',
+      dirname: 'dirname /home/demo/logs/app.log',
+      du: 'du -ah .',
+      echo: 'echo -e "Line 1\\nLine 2\\t(C++26)"',
+      expand: 'expand -t 4 notes.txt | cat -T',
+      expr: 'expr 6 \\* 7 + 100',
+      factor: 'factor 561 999999937 2305843009213693951',
+      false: 'false || echo "false exited with non-zero status"',
+      fmt: 'fmt -w 46 paragraph.txt',
+      fold: 'fold -s -w 42 paragraph.txt',
+      head: 'head -n 4 scores.csv',
+      join: 'join -t, scores.csv teams.csv',
+      link: 'link README.txt hardlink.txt && stat README.txt',
+      ln: 'ln -s README.txt readme_sym.txt && ls -l readme_sym.txt && readlink readme_sym.txt',
+      ls: 'ls -lah',
+      md5sum: 'md5sum README.txt scores.csv',
+      mkdir: 'mkdir -p sandbox/sub && tree sandbox',
+      mktemp: 'mktemp -p . demo_XXXXXX',
+      mv: 'cp notes.txt temp.txt && mv temp.txt renamed.txt && ls -l renamed.txt',
+      nl: 'nl -ba -w 3 -s ": " notes.txt',
+      nproc: 'nproc',
+      numfmt: 'echo "1048576 2684354560" | numfmt --to=iec',
+      od: 'od -tx1 -tc data/hello.bin',
+      paste: 'paste -d " | " docs/a.txt docs/b.txt',
+      pathchk: 'pathchk -p README.txt && echo "POSIX portable path OK"',
+      pr: 'pr -2 -t scores.csv',
+      printf: 'printf "%-10s %04d %#x\\n" "C++26" 42 255',
+      pwd: 'pwd',
+      readlink: 'ln -s logs/app.log app.lnk && readlink -f app.lnk',
+      realpath: 'realpath logs/../README.txt',
+      rm: 'touch scratch.tmp && rm -v scratch.tmp',
+      rmdir: 'mkdir -p empty_a/empty_b && rmdir -pv empty_a/empty_b',
+      seq: 'seq -w 1 2 11',
+      sha256sum: 'sha256sum README.txt data/hello.bin',
+      shuf: 'shuf -n 4 scores.csv',
+      sleep: 'sleep 0.3 && echo "Awake after 300ms inside C++26 Wasm!"',
+      sort: 'sort -t, -k3,3nr scores.csv',
+      split: 'split -l 3 scores.csv part_ && ls -l part_*',
+      stat: 'stat README.txt',
+      sum: 'sum -r README.txt && sum -s README.txt',
+      tac: 'tac docs/a.txt',
+      tail: 'tail -n 3 logs/app.log',
+      tee: 'echo "saved via tee" | tee tee_out.txt && cat tee_out.txt',
+      test: 'test -f README.txt && echo "README.txt exists"',
+      touch: 'touch hello_wasm.txt && ls -l hello_wasm.txt',
+      tr: 'cat notes.txt | tr a-z A-Z',
+      true: 'true && echo "true exited with 0"',
+      truncate: 'cp README.txt trunc.txt && truncate -s 40 trunc.txt && cat trunc.txt',
+      tsort: 'tsort deps.txt',
+      unexpand: 'expand -t 4 notes.txt | unexpand -a -t 4 | cat -T',
+      uniq: 'sort notes.txt | uniq -c',
+      unlink: 'touch drop.tmp && unlink drop.tmp && echo "unlinked"',
+      wc: 'wc -lwm README.txt scores.csv',
+      yes: 'yes "Pure C++26 Wasm!" | head -n 5',
+    };
+
+    const PG_PRESETS = [
+      ['CSV Pipeline', 'cat scores.csv | cut -d, -f2 | sort | uniq -c'],
+      ['SHA-256 + Base64', 'sha256sum README.txt && base64 data/hello.bin | base64 -d | od -tx1'],
+      ['Mersenne Prime', 'factor 2305843009213693951'],
+      ['Topo Sort', 'tsort deps.txt'],
+      ['Knuth-Plass fmt', 'fmt -w 46 paragraph.txt'],
+      ['FS Sandbox Ops', 'mkdir -p demo && cp README.txt demo/ && ln -s README.txt link.txt && ls -lh'],
+      ['yes | head', 'yes "ISO C++26" | head -n 5'],
+    ];
 
     // Initialize and persist color theme selector
     themeEl.value = document.documentElement.dataset.theme || 'auto';
@@ -819,6 +1029,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     prevBtn.addEventListener('click', () => stepViewer(-1));
     nextBtn.addEventListener('click', () => stepViewer(1));
     document.addEventListener('keydown', e => {
+      if (playground.open) {
+        if (e.ctrlKey && e.key.toLowerCase() === 'c' && pgBusy) { e.preventDefault(); stopPgCommand(); }
+        else if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); pgLog.innerHTML = ''; }
+        return;
+      }
       if (viewer.open) {
         if (e.key === 'ArrowLeft') { e.preventDefault(); stepViewer(-1); }
         else if (e.key === 'ArrowRight') { e.preventDefault(); stepViewer(1); }
@@ -827,6 +1042,303 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (e.key === '/' && document.activeElement !== qEl) {
         e.preventDefault();
         qEl.focus();
+      }
+    });
+
+    // --- Interactive C++26 WebAssembly Playground Controller ---
+    const playground = document.getElementById('playground');
+    const pgStatus = document.getElementById('pg-status');
+    const pgLog = document.getElementById('pg-log');
+    const pgForm = document.getElementById('pg-form');
+    const pgIn = document.getElementById('pg-in');
+    const pgPrompt = document.getElementById('pg-prompt');
+    const pgTree = document.getElementById('pg-tree');
+    const pgPreview = document.getElementById('pg-preview');
+    const pgStop = document.getElementById('pg-stop');
+    const pgPresetsEl = document.getElementById('pg-presets');
+
+    let pgWorker = null;
+    let pgReady = false;
+    let pgBusy = false;
+    let pgSnapshot = null;
+    let pgCwd = '/home/demo';
+    let pgTreeData = [];
+    let pgHistory = [];
+    let pgHistIdx = -1;
+    let pgReqId = 0;
+    let pgPendingCmd = null;
+
+    for (const [label, cmd] of PG_PRESETS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = label;
+      b.title = cmd;
+      b.addEventListener('click', () => runPgCommand(cmd));
+      pgPresetsEl.appendChild(b);
+    }
+
+    function setPgStatus(text, cls = '') {
+      pgStatus.textContent = text;
+      pgStatus.className = 'pg-status' + (cls ? ' ' + cls : '');
+    }
+
+    function formatPrompt(cwd) {
+      const pretty = cwd === '/home/demo' ? '~' : cwd.startsWith('/home/demo/') ? '~/' + cwd.slice(11) : cwd;
+      return `demo@cpp26:${pretty}$`;
+    }
+
+    function appendPgNote(text, isErr = false) {
+      const div = document.createElement('div');
+      div.className = 'pg-entry ' + (isErr ? 'pg-err' : 'pg-note');
+      div.textContent = text;
+      pgLog.appendChild(div);
+      pgLog.scrollTop = pgLog.scrollHeight;
+    }
+
+    function renderTree(nodes, depth = 0) {
+      const frag = document.createDocumentFragment();
+      for (const n of nodes) {
+        const row = document.createElement('div');
+        row.className = 'pg-node ' + n.type;
+        row.style.paddingLeft = (0.4 + depth * 0.9) + 'rem';
+        const left = document.createElement('span');
+        left.textContent = n.type === 'dir' ? `${n.name}/` : n.type === 'link' ? `${n.name} → ${n.target}` : n.name;
+        const right = document.createElement('span');
+        right.className = 'pg-node-sz';
+        right.textContent = n.type === 'file' ? `${n.size}B` : '';
+        row.append(left, right);
+        if (n.type === 'file') {
+          row.title = `Inspect ${n.rel}`;
+          row.addEventListener('click', () => {
+            if (pgWorker && pgReady) pgWorker.postMessage({ type: 'readFile', path: n.path });
+          });
+        }
+        frag.appendChild(row);
+        if (n.children && n.children.length) frag.appendChild(renderTree(n.children, depth + 1));
+      }
+      return frag;
+    }
+
+    function updateFsView(cwd, tree, snap) {
+      pgCwd = cwd || '/home/demo';
+      pgPrompt.textContent = formatPrompt(pgCwd);
+      pgTreeData = tree || [];
+      if (snap) pgSnapshot = snap;
+      pgTree.innerHTML = '';
+      pgTree.appendChild(renderTree(pgTreeData));
+    }
+
+    function spawnPgWorker(restoreSnap = null) {
+      if (pgWorker) pgWorker.terminate();
+      pgReady = false;
+      pgBusy = false;
+      pgStop.disabled = true;
+      setPgStatus('Loading coreutils.wasm...', 'busy');
+      try {
+        pgWorker = new Worker('playground_worker.js');
+      } catch (err) {
+        setPgStatus('Wasm unavailable', '');
+        appendPgNote(`Could not start Web Worker (${err.message}). Serve over HTTP(S) or visit https://maidis.github.io/coreutils-cpp/.`, true);
+        return;
+      }
+
+      pgWorker.onmessage = (ev) => {
+        const msg = ev.data || {};
+        if (msg.type === 'ready') {
+          pgReady = true;
+          setPgStatus(`Ready · 66 C++26 binaries (${msg.loadMs}ms)`, 'ok');
+          updateFsView(msg.cwd, msg.tree, msg.snapshot);
+          if (!pgLog.children.length) {
+            appendPgNote('Real ISO C++26 coreutils.wasm loaded on in-memory MEMFS (/home/demo). Type "help" or click any preset above.');
+          }
+          if (pgPendingCmd) {
+            const c = pgPendingCmd;
+            pgPendingCmd = null;
+            runPgCommand(c);
+          }
+          return;
+        }
+        if (msg.type === 'result') {
+          pgBusy = false;
+          pgStop.disabled = true;
+          setPgStatus('Ready · 66 C++26 binaries', 'ok');
+          updateFsView(msg.cwd, msg.tree, msg.snapshot);
+          if (msg.clear) {
+            pgLog.innerHTML = '';
+            return;
+          }
+          const entry = pgLog.querySelector(`[data-req="${msg.id}"]`);
+          if (entry) {
+            const meta = entry.querySelector('.pg-cmd-meta');
+            if (meta) meta.textContent = `exit ${msg.rc} · ${msg.elapsedMs} ms`;
+            if (msg.stdout) {
+              const outEl = document.createElement('div');
+              outEl.className = 'pg-out';
+              outEl.textContent = msg.stdout;
+              entry.appendChild(outEl);
+            }
+            if (msg.stderr) {
+              const errEl = document.createElement('div');
+              errEl.className = 'pg-err';
+              errEl.textContent = msg.stderr;
+              entry.appendChild(errEl);
+            }
+            if (msg.truncated) {
+              const note = document.createElement('div');
+              note.className = 'pg-note';
+              note.textContent = '[output capped cleanly by virtual stdout device]';
+              entry.appendChild(note);
+            }
+          }
+          pgLog.scrollTop = pgLog.scrollHeight;
+          return;
+        }
+        if (msg.type === 'fileContent') {
+          pgPreview.innerHTML = '';
+          const title = document.createElement('div');
+          title.className = 'pg-preview-title';
+          title.textContent = `${msg.path} (${msg.size} bytes${msg.isBinary ? ', hex preview' : ''})`;
+          const pre = document.createElement('div');
+          pre.textContent = msg.preview || '(empty file)';
+          pgPreview.append(title, pre);
+          return;
+        }
+        if (msg.type === 'resetDone') {
+          updateFsView(msg.cwd, msg.tree, msg.snapshot);
+          pgPreview.innerHTML = '<div class="pg-preview-title">Sandbox reset to initial /home/demo files</div>';
+          appendPgNote('Virtual filesystem reset.');
+          return;
+        }
+        if (msg.type === 'error') {
+          pgBusy = false;
+          pgStop.disabled = true;
+          setPgStatus('Wasm error', '');
+          appendPgNote(`Playground error: ${msg.message}\n(If running locally without Wasm built, run: python3 docs/wasm/build_wasm.py --out _site)`, true);
+        }
+      };
+
+      pgWorker.onerror = (err) => {
+        pgBusy = false;
+        pgStop.disabled = true;
+        setPgStatus('Wasm unavailable', '');
+        appendPgNote(`Worker load failed: ${err.message || 'coreutils.wasm not found'}. On GitHub Pages it builds automatically via Emscripten.`, true);
+      };
+
+      pgWorker.postMessage({ type: 'init', snapshot: restoreSnap });
+    }
+
+    function runPgCommand(cmd) {
+      const trimmed = (cmd || '').trim();
+      if (!trimmed) return;
+      if (!pgWorker) {
+        pgPendingCmd = trimmed;
+        spawnPgWorker(pgSnapshot);
+        return;
+      }
+      if (!pgReady) {
+        pgPendingCmd = trimmed;
+        return;
+      }
+      if (pgBusy) return;
+
+      if (pgHistory[pgHistory.length - 1] !== trimmed) pgHistory.push(trimmed);
+      pgHistIdx = pgHistory.length;
+
+      const id = ++pgReqId;
+      const entry = document.createElement('div');
+      entry.className = 'pg-entry';
+      entry.dataset.req = String(id);
+
+      const header = document.createElement('div');
+      header.className = 'pg-cmd-line';
+      header.textContent = `${formatPrompt(pgCwd)} ${trimmed}`;
+      const meta = document.createElement('span');
+      meta.className = 'pg-cmd-meta';
+      meta.textContent = 'running...';
+      header.appendChild(meta);
+      entry.appendChild(header);
+      pgLog.appendChild(entry);
+      pgLog.scrollTop = pgLog.scrollHeight;
+
+      pgBusy = true;
+      pgStop.disabled = false;
+      setPgStatus('Running C++26 Wasm...', 'busy');
+      pgWorker.postMessage({ type: 'exec', id, command: trimmed });
+    }
+
+    function stopPgCommand() {
+      if (!pgBusy) return;
+      appendPgNote('^C — terminated worker and restored virtual filesystem.');
+      spawnPgWorker(pgSnapshot);
+    }
+
+    function openPlayground(initialCmd = null) {
+      if (viewer.open) viewer.close();
+      if (!playground.open) playground.showModal();
+      if (!pgWorker) spawnPgWorker(pgSnapshot);
+      if (initialCmd) {
+        pgIn.value = '';
+        runPgCommand(initialCmd);
+      }
+      setTimeout(() => pgIn.focus(), 30);
+    }
+
+    document.getElementById('open-pg-btn').addEventListener('click', () => openPlayground(null));
+    document.getElementById('try-pg-btn').addEventListener('click', () => {
+      const name = activeName || 'ls';
+      openPlayground(PG_EXAMPLES[name] || `${name} --help`);
+    });
+    document.getElementById('pg-close').addEventListener('click', () => playground.close());
+    playground.addEventListener('click', e => { if (e.target === playground) playground.close(); });
+    pgStop.addEventListener('click', stopPgCommand);
+    document.getElementById('pg-clear').addEventListener('click', () => { pgLog.innerHTML = ''; pgIn.focus(); });
+    document.getElementById('pg-reset-fs').addEventListener('click', () => {
+      if (pgWorker && pgReady && !pgBusy) pgWorker.postMessage({ type: 'reset' });
+      else spawnPgWorker(null);
+      pgIn.focus();
+    });
+
+    pgForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const cmd = pgIn.value;
+      pgIn.value = '';
+      runPgCommand(cmd);
+    });
+
+    pgIn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp') {
+        if (!pgHistory.length) return;
+        e.preventDefault();
+        pgHistIdx = Math.max(0, pgHistIdx - 1);
+        pgIn.value = pgHistory[pgHistIdx] || '';
+      } else if (e.key === 'ArrowDown') {
+        if (!pgHistory.length) return;
+        e.preventDefault();
+        pgHistIdx = Math.min(pgHistory.length, pgHistIdx + 1);
+        pgIn.value = pgHistory[pgHistIdx] || '';
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const val = pgIn.value;
+        const parts = val.split(/\s+/);
+        const last = parts[parts.length - 1] || '';
+        const candidates = parts.length <= 1
+          ? [...DATA.map(d => d.name), 'cd', 'clear', 'help', 'reset', 'tree', 'which']
+          : (function flatten(nodes) {
+              const out = [];
+              for (const n of nodes) {
+                out.push(n.type === 'dir' ? n.rel + '/' : n.rel);
+                if (n.children) out.push(...flatten(n.children));
+              }
+              return out;
+            })(pgTreeData);
+        const matches = candidates.filter(c => c.startsWith(last));
+        if (matches.length === 1) {
+          parts[parts.length - 1] = matches[0];
+          pgIn.value = parts.join(' ');
+        } else if (matches.length > 1) {
+          appendPgNote(matches.slice(0, 20).join('  '));
+        }
       }
     });
 
@@ -873,6 +1385,9 @@ def main() -> int:
     social_src = args.repo / "docs" / "assets" / "social-preview.png"
     if social_src.exists():
         (args.out / "social-preview.png").write_bytes(social_src.read_bytes())
+    worker_src = args.repo / "docs" / "wasm" / "playground_worker.js"
+    if worker_src.exists():
+        (args.out / "playground_worker.js").write_bytes(worker_src.read_bytes())
     print(f"Generated interactive C++26 book at {args.out / 'index.html'} ({len(items)} utilities, {total_asserts} static_asserts)")
     return 0
 

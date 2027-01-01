@@ -1,4 +1,4 @@
-name: Deploy Interactive C++26 Book (GitHub Pages)
+name: Deploy Interactive C++26 Book & Wasm Playground (GitHub Pages)
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - '*/*.cpp'
       - 'docs/build_site.py'
       - 'docs/assets/**'
+      - 'docs/wasm/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -24,8 +25,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Generate interactive C++26 Coreutils Book
+
+      - name: Setup Emscripten SDK (C++26 -> WebAssembly)
+        uses: emscripten-core/setup-emsdk@v15
+        with:
+          version: latest
+
+      - name: Compile all 66 unmodified C++26 utilities to coreutils.wasm
+        run: python3 docs/wasm/build_wasm.py --out _site --jobs 4
+
+      - name: Smoke-test coreutils.wasm on MEMFS via Node.js
+        run: node docs/wasm/test_wasm_smoke.mjs _site
+
+      - name: Generate interactive C++26 Coreutils Book & Playground
         run: python3 docs/build_site.py --out _site
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
