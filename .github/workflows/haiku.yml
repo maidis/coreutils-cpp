@@ -43,6 +43,8 @@ jobs:
           CID=$(docker create ghcr.io/haiku/cross-compiler:x86_64-r1beta5)
           docker cp "${CID}:/system" "${HAIKU_TOOLCHAIN_DIR}/sysroot/boot/system"
           docker rm "${CID}"
+          # Allow GCC 15 in r1beta5 sysroot BeBuild.h (which originally capped __GNUC__ <= 14)
+          sed -i 's/__GNUC__ <= 14/__GNUC__ >= 4/' "${HAIKU_TOOLCHAIN_DIR}/sysroot/boot/system/develop/headers/os/BeBuild.h"
 
           # 2. Fetch Haiku's official patched buildtools (GCC 15.3 + Binutils)
           export LC_ALL=POSIX
