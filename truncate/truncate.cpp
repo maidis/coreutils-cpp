@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: truncate [-c] (-s [+-]SIZE | -r RFILE) FILE...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("truncate (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("truncate (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-c" || arg == "--no-create")) { no_create = true; continue; }
         if (!opts_done && (arg == "-s" || arg == "--size") && i + 1 < args.size()) {
             auto parsed = parse_size(args[++i]);

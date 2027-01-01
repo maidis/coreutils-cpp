@@ -144,7 +144,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: factor [-h|--exponents] [NUMBER]...\nPrint the prime factors of each integer.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("factor (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("factor (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-h" || arg == "--exponents")) { exponents = true; continue; }
         nums.push_back(arg);
     }

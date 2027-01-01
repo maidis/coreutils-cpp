@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: mv [-fnv] SOURCE... DEST\nRename SOURCE to DEST, or move SOURCE(s) to DIRECTORY.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("mv (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("mv (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'n') no_clobber = true;

@@ -228,6 +228,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       font-size: .9rem; font-weight: 500; cursor: pointer;
     }
     .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; pointer-events: none; }
     .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
     .btn-primary:hover { filter: brightness(1.08); color: #fff; }
     .stats {
@@ -470,6 +471,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     <div class="dlg-head">
       <h2 class="dlg-title" id="dlg-title"></h2>
       <div class="dlg-actions">
+        <button type="button" class="btn" id="prev-btn" aria-label="Previous utility">&larr; Prev</button>
+        <button type="button" class="btn" id="next-btn" aria-label="Next utility">Next &rarr;</button>
         <button type="button" class="btn" id="copy-btn">Copy Source</button>
         <a class="btn" id="gh-link" target="_blank" rel="noopener">GitHub</a>
         <a class="btn btn-primary" id="ce-link" target="_blank" rel="noopener">Open in Compiler Explorer</a>
@@ -510,7 +513,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     const ghLink = document.getElementById('gh-link');
     const ceLink = document.getElementById('ce-link');
     const copyBtn = document.getElementById('copy-btn');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
     let activeCode = '';
+    let currentFiltered = DATA;
+    let activeName = '';
 
     // Initialize and persist color theme selector
     themeEl.value = document.documentElement.dataset.theme || 'auto';
@@ -693,16 +700,29 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function openItem(item, updateHash = true) {
       activeCode = item.code;
+      activeName = item.name;
       dlgTitle.textContent = `${item.path} (${item.lines} lines)`;
       compileCmd.textContent = `g++ -std=c++26 -O2 -Wall -Wextra -Wpedantic ${item.path} -o ${item.name}`;
       codeBox.innerHTML = highlightCpp(item.code);
       ghLink.href = `https://github.com/maidis/coreutils-cpp/blob/main/${item.path}`;
       ceLink.href = godboltUrl(item.code);
       copyBtn.textContent = 'Copy Source';
+      const list = currentFiltered.some(x => x.name === item.name) ? currentFiltered : DATA;
+      const idx = list.findIndex(x => x.name === item.name);
+      prevBtn.disabled = idx <= 0;
+      nextBtn.disabled = idx < 0 || idx >= list.length - 1;
       if (updateHash && location.hash !== `#${item.name}`) {
         history.replaceState(null, '', `#${item.name}`);
       }
       if (!viewer.open) viewer.showModal();
+    }
+
+    function stepViewer(delta) {
+      if (!viewer.open || !activeName) return;
+      const list = currentFiltered.some(x => x.name === activeName) ? currentFiltered : DATA;
+      const idx = list.findIndex(x => x.name === activeName);
+      const next = idx + delta;
+      if (next >= 0 && next < list.length) openItem(list[next]);
     }
 
     function render() {
@@ -718,6 +738,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         return true;
       });
 
+      currentFiltered = filtered;
       shown.textContent = `Showing ${filtered.length} of ${DATA.length} utilities`;
       grid.innerHTML = '';
 
@@ -782,8 +803,15 @@ HTML_TEMPLATE = r"""<!doctype html>
         copyBtn.textContent = 'Copy Failed';
       }
     });
+    prevBtn.addEventListener('click', () => stepViewer(-1));
+    nextBtn.addEventListener('click', () => stepViewer(1));
     document.addEventListener('keydown', e => {
-      if (e.key === '/' && document.activeElement !== qEl && !viewer.open) {
+      if (viewer.open) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepViewer(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stepViewer(1); }
+        return;
+      }
+      if (e.key === '/' && document.activeElement !== qEl) {
         e.preventDefault();
         qEl.focus();
       }

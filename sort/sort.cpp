@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
+#include <concepts>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -21,6 +23,7 @@ namespace {
 
 struct Options {
     bool numeric = false;       // -n
+    bool human = false;         // -h
     bool version = false;       // -V
     bool ignore_case = false;   // -f
     bool ignore_blanks = false; // -b
@@ -28,9 +31,53 @@ struct Options {
     bool unique = false;        // -u
     bool check = false;         // -c
     std::optional<char> sep;    // -t
-    std::size_t key_field = 0;  // -k N (1-based; 0 = whole line)
+    std::size_t key_field = 0;  // -k N[,M][flags] (1-based; 0 = whole line)
     std::optional<std::string> output; // -o
 };
+
+template <typename T>
+concept HasFloatFromChars = std::floating_point<T> && requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
+
+template <std::floating_point T>
+T parse_leading_float(std::string_view s, std::size_t* consumed = nullptr) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+    T val = 0;
+    if constexpr (HasFloatFromChars<T>) {
+        std::string_view work = s;
+        const bool had_plus = work.starts_with('+');
+        if (had_plus) work.remove_prefix(1);
+        auto [ptr, ec] = std::from_chars(work.data(), work.data() + work.size(), val, std::chars_format::general);
+        if (consumed) *consumed = (ec == std::errc{}) ? static_cast<std::size_t>(ptr - work.data()) + (had_plus ? 1 : 0) : 0;
+    } else {
+        const std::string tmp(s);
+        char* end = nullptr;
+        val = static_cast<T>(std::strtod(tmp.c_str(), &end));
+        if (consumed) *consumed = static_cast<std::size_t>(end - tmp.c_str());
+    }
+    return val;
+}
+
+double parse_human_num(std::string_view s) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+    std::size_t n = 0;
+    const double val = parse_leading_float<double>(s, &n);
+    if (n < s.size()) {
+        double mult = 1.0;
+        switch (s[n]) {
+            case 'K': case 'k': mult = 1024.0; break;
+            case 'M': case 'm': mult = 1048576.0; break;
+            case 'G': case 'g': mult = 1073741824.0; break;
+            case 'T': case 't': mult = 1099511627776.0; break;
+            case 'P': case 'p': mult = 1125899906842624.0; break;
+            case 'E': case 'e': mult = 1152921504606846976.0; break;
+            default: break;
+        }
+        return val * mult;
+    }
+    return val;
+}
 
 std::string_view extract_field(std::string_view line, std::size_t field_1based, std::optional<char> sep) noexcept {
     if (field_1based == 0) return line;
@@ -86,10 +133,13 @@ int compare_keys(std::string_view a, std::string_view b, const Options& opts) {
     }
 
     int cmp = 0;
-    if (opts.numeric) {
-        const std::string sa(a), sb(b);
-        const double va = std::strtod(sa.c_str(), nullptr);
-        const double vb = std::strtod(sb.c_str(), nullptr);
+    if (opts.human) {
+        const double va = parse_human_num(a);
+        const double vb = parse_human_num(b);
+        cmp = (va < vb) ? -1 : (va > vb ? 1 : 0);
+    } else if (opts.numeric) {
+        const double va = parse_leading_float<double>(a);
+        const double vb = parse_leading_float<double>(b);
         cmp = (va < vb) ? -1 : (va > vb ? 1 : 0);
     } else if (opts.version) {
         cmp = compare_version(a, b);
@@ -120,20 +170,43 @@ int main(int argc, char* argv[]) {
         const std::string_view arg(args[i]);
         if (!opts_done && arg == "--") { opts_done = true; continue; }
         if (!opts_done && arg == "--help") {
-            std::println("Usage: sort [-nVfbruc] [-t SEP] [-k FIELD] [-o FILE] [FILE]...");
+            std::println("Usage: sort [-nhVfbruc] [-t SEP] [-k FIELD[,END][FLAGS]] [-o FILE] [FILE]...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("sort (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("sort (coreutils-cpp C++26)"); return 0; }
+        auto parse_key = [&](std::string_view s) -> bool {
+            auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), opts.key_field);
+            if (ec != std::errc{} || opts.key_field == 0) {
+                std::println(stderr, "sort: invalid key '{}'", s);
+                return false;
+            }
+            for (const char* p = ptr; p < s.data() + s.size(); ++p) {
+                if (*p == 'n') opts.numeric = true;
+                else if (*p == 'h') opts.human = true;
+                else if (*p == 'r') opts.reverse = true;
+                else if (*p == 'f') opts.ignore_case = true;
+                else if (*p == 'b') opts.ignore_blanks = true;
+                else if (*p == 'V') opts.version = true;
+            }
+            return true;
+        };
         if (!opts_done && arg == "-t" && i + 1 < args.size()) {
             const std::string_view s(args[++i]);
             if (s.size() != 1) { std::println(stderr, "sort: separator must be 1 char"); return 2; }
             opts.sep = s[0];
             continue;
         }
+        if (!opts_done && arg.starts_with("-t") && arg.size() > 2) {
+            if (arg.size() != 3) { std::println(stderr, "sort: separator must be 1 char"); return 2; }
+            opts.sep = arg[2];
+            continue;
+        }
         if (!opts_done && arg == "-k" && i + 1 < args.size()) {
-            const std::string_view s(args[++i]);
-            auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), opts.key_field);
-            if (ec != std::errc{} || opts.key_field == 0) { std::println(stderr, "sort: invalid key '{}'", s); return 2; }
+            if (!parse_key(args[++i])) return 2;
+            continue;
+        }
+        if (!opts_done && arg.starts_with("-k") && arg.size() > 2) {
+            if (!parse_key(arg.substr(2))) return 2;
             continue;
         }
         if (!opts_done && arg == "-o" && i + 1 < args.size()) {
@@ -143,6 +216,7 @@ int main(int argc, char* argv[]) {
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'n') opts.numeric = true;
+                else if (c == 'h') opts.human = true;
                 else if (c == 'V') opts.version = true;
                 else if (c == 'f') opts.ignore_case = true;
                 else if (c == 'b') opts.ignore_blanks = true;
@@ -152,6 +226,10 @@ int main(int argc, char* argv[]) {
                 else { std::println(stderr, "sort: invalid option -- '{}'", c); return 2; }
             }
             continue;
+        }
+        if (!opts_done && arg.starts_with("--")) {
+            std::println(stderr, "sort: unrecognized option '{}'", arg);
+            return 2;
         }
         files.push_back(arg);
     }

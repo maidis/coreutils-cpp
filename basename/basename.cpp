@@ -47,7 +47,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: basename [-az] [-s SUFFIX] NAME...\nStrip directory and suffix from filenames.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("basename (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("basename (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-a" || arg == "--multiple")) { multiple = true; continue; }
         if (!opts_done && (arg == "-z" || arg == "--zero")) { zero = true; continue; }
         if (!opts_done && (arg == "-s" || arg == "--suffix") && i + 1 < args.size()) {
@@ -60,6 +60,7 @@ int main(int argc, char* argv[]) {
             multiple = true;
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "basename: unrecognized option '{}'", arg); return 1; }
         names.push_back(arg);
     }
 

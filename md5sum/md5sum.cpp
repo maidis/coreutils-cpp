@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: md5sum [-c] [FILE]...\nCompute or check RFC 1321 MD5 message digests.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("md5sum (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("md5sum (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-c" || arg == "--check")) { check_mode = true; continue; }
         files.push_back(arg);
     }

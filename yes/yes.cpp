@@ -14,7 +14,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: yes [STRING]...\nRepeatedly output a line with all specified STRING(s), or 'y'.");
         return 0;
     }
-    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("yes (coreutils-cpp C++26)"); return 0; }
+    if (argc == 2 && std::string_view(args[1]) == "--version") { std::println("yes (coreutils-cpp C++26)"); return 0; }
 
     std::string line = "y";
     if (argc > 1) {

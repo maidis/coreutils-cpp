@@ -121,7 +121,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: date [-u] [-d @EPOCH|ISO-8601] [+FORMAT]\nDisplay UTC date and time via C++26 <chrono>.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("date (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("date (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-u" || arg == "--utc")) continue;
         if (!opts_done && (arg == "-I" || arg == "--iso-8601")) { fmt = "%Y-%m-%d"; continue; }
         if (!opts_done && (arg == "-d" || arg == "--date") && i + 1 < args.size()) { date_str = args[++i]; continue; }

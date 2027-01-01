@@ -94,7 +94,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: chmod [-Rv] MODE FILE...\nChange file mode bits using std::filesystem::permissions.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("chmod (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("chmod (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-R" || arg == "--recursive")) { recursive = true; continue; }
         if (!opts_done && (arg == "-v" || arg == "--verbose")) { verbose = true; continue; }
         pos_args.push_back(arg);

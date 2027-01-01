@@ -32,7 +32,13 @@ jobs:
             exit 1
           fi
 
-          echo "Purity check passed: 66/66 utilities are 100% pure Standard C++26."
+          # Verify every utility provides --help and --version
+          for f in */*.cpp; do
+            grep -q '"--help"' "$f" || { echo "ERROR: $f missing --help"; exit 1; }
+            grep -q '"--version"' "$f" || { echo "ERROR: $f missing --version"; exit 1; }
+          done
+
+          echo "Purity & CLI contract check passed: 66/66 utilities are 100% pure Standard C++26."
 
   build-and-test:
     name: ${{ matrix.name }}

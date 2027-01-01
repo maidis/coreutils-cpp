@@ -48,10 +48,11 @@ int main(int argc, char* argv[]) {
             std::println("Usage: paste [-s] [-d LIST] [FILE]...\nMerge lines of files.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("paste (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("paste (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-s" || arg == "--serial")) { serial = true; continue; }
         if (!opts_done && arg == "-d" && i + 1 < args.size()) { delims = unescape_delims(args[++i]); continue; }
         if (!opts_done && arg.starts_with("-d") && arg.size() > 2) { delims = unescape_delims(arg.substr(2)); continue; }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "paste: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");

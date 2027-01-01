@@ -145,7 +145,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: sha256sum [-c] [FILE]...\nCompute or check FIPS 180-4 SHA-256 digests.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("sha256sum (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("sha256sum (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-c" || arg == "--check")) { check_mode = true; continue; }
         files.push_back(arg);
     }

@@ -49,16 +49,37 @@ int main(int argc, char* argv[]) {
             std::println("Usage: expand [-i] [-t N] [FILE]...\nConvert tabs in each FILE to spaces.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("expand (coreutils-cpp C++26)"); return 0; }
-        if (!opts_done && (arg == "-i" || arg == "--initial")) { initial_only = true; continue; }
-        if (!opts_done && arg == "-t" && i + 1 < args.size()) {
-            const std::string_view v(args[++i]);
+        if (!opts_done && arg == "--version") { std::println("expand (coreutils-cpp C++26)"); return 0; }
+        auto parse_tab = [&](std::string_view v) -> bool {
             auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), tab_stop);
             if (ec != std::errc{} || ptr != v.data() + v.size() || tab_stop == 0) {
                 std::println(stderr, "expand: invalid tab size '{}'", v);
-                return 1;
+                return false;
+            }
+            return true;
+        };
+        if (!opts_done && (arg == "-i" || arg == "--initial")) { initial_only = true; continue; }
+        if (!opts_done && arg == "-t" && i + 1 < args.size()) {
+            if (!parse_tab(args[++i])) return 1;
+            continue;
+        }
+        if (!opts_done && arg.starts_with("-t") && arg.size() > 2) {
+            if (!parse_tab(arg.substr(2))) return 1;
+            continue;
+        }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
+            for (std::size_t k = 1; k < arg.size(); ++k) {
+                if (arg[k] == 'i') initial_only = true;
+                else if (arg[k] == 't' && k + 1 < arg.size()) {
+                    if (!parse_tab(arg.substr(k + 1))) return 1;
+                    break;
+                } else { std::println(stderr, "expand: invalid option -- '{}'", arg[k]); return 1; }
             }
             continue;
+        }
+        if (!opts_done && arg.starts_with("--")) {
+            std::println(stderr, "expand: unrecognized option '{}'", arg);
+            return 1;
         }
         files.push_back(arg);
     }

@@ -28,7 +28,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: mktemp [-du] [-p DIR] [TEMPLATE]\nCreate a temporary file or directory.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("mktemp (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("mktemp (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-d" || arg == "--directory")) { make_dir = true; continue; }
         if (!opts_done && (arg == "-u" || arg == "--dry-run")) { dry_run = true; continue; }
         if (!opts_done && (arg == "-p" || arg == "--tmpdir") && i + 1 < args.size()) {

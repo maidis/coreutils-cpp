@@ -96,7 +96,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: head [-n [-]LINES | -c [-]BYTES] [-qv] [FILE]...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("head (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("head (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-n" || arg == "-c") && i + 1 < args.size()) {
             byte_mode = (arg == "-c");
             auto parsed = parse_count(args[++i]);
@@ -104,8 +104,19 @@ int main(int argc, char* argv[]) {
             spec = *parsed;
             continue;
         }
+        if (!opts_done && (arg.starts_with("-n") || arg.starts_with("-c")) && arg.size() > 2) {
+            byte_mode = (arg[1] == 'c');
+            auto parsed = parse_count(arg.substr(2));
+            if (!parsed) { std::println(stderr, "head: {}", parsed.error()); return 1; }
+            spec = *parsed;
+            continue;
+        }
         if (!opts_done && arg == "-q") { quiet = true; verbose = false; continue; }
         if (!opts_done && arg == "-v") { verbose = true; quiet = false; continue; }
+        if (!opts_done && arg.starts_with("-") && arg.size() > 1) {
+            std::println(stderr, "head: unrecognized option '{}'", arg);
+            return 1;
+        }
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");

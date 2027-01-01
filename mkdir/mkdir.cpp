@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: mkdir [-pv] DIRECTORY...\nCreate the DIRECTORY(ies), if they do not already exist.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("mkdir (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("mkdir (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-p" || arg == "--parents")) { parents = true; continue; }
         if (!opts_done && (arg == "-v" || arg == "--verbose")) { verbose = true; continue; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
@@ -37,6 +37,7 @@ int main(int argc, char* argv[]) {
             }
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "mkdir: unrecognized option '{}'", arg); return 1; }
         dirs.emplace_back(arg);
     }
 

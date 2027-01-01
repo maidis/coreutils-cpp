@@ -79,7 +79,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: join [-1 FIELD] [-2 FIELD] [-t CHAR] [-a 1|2] FILE1 FILE2");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("join (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("join (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-1" || arg == "-2") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t& dst = (arg == "-1") ? f1 : f2;

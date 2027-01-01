@@ -83,7 +83,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: stat [-L] [-c FORMAT] FILE...\nDisplay file metadata via std::filesystem.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("stat (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("stat (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-L" || arg == "--dereference")) { dereference = true; continue; }
         if (!opts_done && (arg == "-c" || arg == "--format") && i + 1 < args.size()) {
             fmt = args[++i];

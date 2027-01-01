@@ -19,7 +19,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: nproc [--all] [--ignore=N]\nPrint the number of available processing units.");
             return 0;
         }
-        if (arg =="--version") { std::println("nproc (coreutils-cpp C++26)"); return 0; }
+        if (arg == "--version") { std::println("nproc (coreutils-cpp C++26)"); return 0; }
         if (arg == "--all") continue;
         if (arg.starts_with("--ignore=")) {
             const std::string_view val = arg.substr(9);

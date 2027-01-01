@@ -86,7 +86,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tr [-cds] SET1 [SET2]\nTranslate, squeeze, and/or delete characters from stdin.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("tr (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("tr (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'c' || c == 'C') complement = true;

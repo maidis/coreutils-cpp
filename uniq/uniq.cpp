@@ -60,7 +60,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: uniq [-cduif N] [-s N] [INPUT [OUTPUT]]\nFilter adjacent matching lines.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("uniq (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("uniq (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-f" || arg == "-s") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t& dst = (arg == "-f") ? opts.skip_fields : opts.skip_chars;
@@ -81,6 +81,7 @@ int main(int argc, char* argv[]) {
             }
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "uniq: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
 

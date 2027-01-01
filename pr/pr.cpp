@@ -123,7 +123,7 @@ int main(int argc, char* argv[]) {
                          "Paginate or columnate FILE(s) for printing.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("pr (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("pr (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-t" || arg == "--omit-header")) { opts.omit_header = true; continue; }
         if (!opts_done && (arg == "-n" || arg == "--number-lines")) { opts.number_lines = true; continue; }
         if (!opts_done && (arg == "-d" || arg == "--double-space")) { opts.double_space = true; continue; }
@@ -150,6 +150,7 @@ int main(int argc, char* argv[]) {
             }
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "pr: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
 

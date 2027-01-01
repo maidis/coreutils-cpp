@@ -351,6 +351,22 @@ def main() -> int:
         crlf_b2.write_bytes(f"{hashlib.blake2b(b'keep\n').hexdigest()}  {same_f}\r\n".encode())
         r.check(r.run("b2sum", ["-c", str(crlf_b2)]).returncode == 0, "reg:b2sum:crlf")
 
+        # 12. CLI Contracts: unknown long options rejected cleanly + attached short options + sort -h / -k2,2n
+        opt_free_tools = {"true", "false", "echo", "yes", "printf", "test", "expr"}
+        for u in ALL_66:
+            if u in opt_free_tools:
+                continue
+            ur = r.run(u, ["--definitely-unknown-flag"])
+            r.check(ur.returncode != 0 and len(ur.stderr) > 0, f"unknown-opt:{u}", f"rc={ur.returncode}")
+
+        r.check(norm(r.run("head", ["-n2"], stdin=b"1\n2\n3\n").stdout) == b"1\n2\n", "attached:head:-n2")
+        r.check(norm(r.run("tail", ["-n2"], stdin=b"1\n2\n3\n").stdout) == b"2\n3\n", "attached:tail:-n2")
+        r.check(norm(r.run("fold", ["-w4"], stdin=b"abcdefgh\n").stdout) == b"abcd\nefgh\n", "attached:fold:-w4")
+        r.check(norm(r.run("expand", ["-t4"], stdin=b"a\tb\n").stdout) == b"a   b\n", "attached:expand:-t4")
+        r.check(norm(r.run("unexpand", ["-at4"], stdin=b"a   b\n").stdout) == b"a\tb\n", "attached:unexpand:-at4")
+        r.check(norm(r.run("sort", ["-k2,2n"], stdin=b"a 10\nb 2\nc 1\n").stdout) == b"c 1\nb 2\na 10\n", "sort:-k2,2n")
+        r.check(norm(r.run("sort", ["-h"], stdin=b"2K\n1M\n500\n").stdout) == b"500\n2K\n1M\n", "sort:-h")
+
         print(f"coreutils-cpp C++26 test summary: {r.passed} passed, {r.failed} failed.")
         return 0 if r.failed == 0 else 1
 

@@ -24,7 +24,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: readlink [-f|-e|-m] [-n] FILE...\nPrint value of a symbolic link or canonical file name.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("readlink (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("readlink (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'f') mode = Mode::Canonical;
@@ -37,6 +37,10 @@ int main(int argc, char* argv[]) {
                 }
             }
             continue;
+        }
+        if (!opts_done && arg.starts_with("--")) {
+            std::println(stderr, "readlink: unrecognized option '{}'", arg);
+            return 1;
         }
         paths.emplace_back(arg);
     }

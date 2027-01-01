@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -14,6 +15,11 @@
 #include <vector>
 
 namespace {
+
+template <typename T>
+concept HasFloatFromChars = std::floating_point<T> && requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
 
 std::size_t decimal_places(std::string_view s) noexcept {
     const auto dot = s.find('.');
@@ -27,11 +33,19 @@ bool parse_int(std::string_view s, std::int64_t& out) noexcept {
     return ec == std::errc{} && ptr == s.data() + s.size();
 }
 
-bool parse_double(std::string_view s, double& out) {
-    const std::string tmp(s);
-    char* end = nullptr;
-    out = std::strtod(tmp.c_str(), &end);
-    return !tmp.empty() && end == tmp.c_str() + tmp.size() && std::isfinite(out);
+template <std::floating_point T>
+bool parse_double(std::string_view s, T& out) {
+    if (s.empty()) return false;
+    if constexpr (HasFloatFromChars<T>) {
+        if (s.starts_with('+')) s.remove_prefix(1);
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
+        return ec == std::errc{} && ptr == s.data() + s.size() && std::isfinite(out);
+    } else {
+        const std::string tmp(s);
+        char* end = nullptr;
+        out = static_cast<T>(std::strtod(tmp.c_str(), &end));
+        return end == tmp.c_str() + tmp.size() && std::isfinite(out);
+    }
 }
 
 } // namespace
@@ -50,7 +64,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST\nPrint numbers from FIRST to LAST.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("seq (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("seq (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-w" || arg == "--equal-width")) { equal_width = true; continue; }
         if (!opts_done && (arg == "-s" || arg == "--separator") && i + 1 < args.size()) { sep = args[++i]; continue; }
         nums.push_back(arg);

@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <cstdlib>
 #include <expected>
@@ -19,13 +20,31 @@ namespace {
 
 enum class Scale { None, Si, Iec, IecI, Auto };
 
+template <typename T>
+concept HasFloatFromChars = std::floating_point<T> && requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
+
+template <std::floating_point T>
+bool parse_exact_float(std::string_view s, T& out) {
+    if (s.empty()) return false;
+    if constexpr (HasFloatFromChars<T>) {
+        if (s.starts_with('+')) s.remove_prefix(1);
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
+        return ec == std::errc{} && ptr == s.data() + s.size() && std::isfinite(out);
+    } else {
+        const std::string tmp(s);
+        char* end = nullptr;
+        out = static_cast<T>(std::strtod(tmp.c_str(), &end));
+        return end == tmp.c_str() + tmp.size() && std::isfinite(out);
+    }
+}
+
 std::expected<double, std::string> parse_human(std::string_view s, Scale from) {
     if (s.empty()) return std::unexpected("empty number");
     if (from == Scale::None) {
-        const std::string tmp(s);
-        char* end = nullptr;
-        const double v = std::strtod(tmp.c_str(), &end);
-        if (end != tmp.c_str() + tmp.size()) return std::unexpected(std::format("invalid number '{}'", s));
+        double v = 0.0;
+        if (!parse_exact_float(s, v)) return std::unexpected(std::format("invalid number '{}'", s));
         return v;
     }
 
@@ -43,10 +62,8 @@ std::expected<double, std::string> parse_human(std::string_view s, Scale from) {
             default: break;
         }
     }
-    const std::string tmp(s);
-    char* end = nullptr;
-    const double base_val = std::strtod(tmp.c_str(), &end);
-    if (tmp.empty() || end != tmp.c_str() + tmp.size()) {
+    double base_val = 0.0;
+    if (!parse_exact_float(s, base_val)) {
         return std::unexpected(std::format("invalid number '{}'", s));
     }
     const double unit = (from == Scale::Si || (from == Scale::Auto && !has_i)) ? 1000.0 : 1024.0;
@@ -99,7 +116,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: numfmt [--from=UNIT] [--to=UNIT] [--padding=N] [NUMBER]...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("numfmt (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("numfmt (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.starts_with("--from=")) { from = parse_scale(arg.substr(7)); continue; }
         if (!opts_done && arg.starts_with("--to=")) { to = parse_scale(arg.substr(5)); continue; }
         if (!opts_done && arg.starts_with("--padding=")) {

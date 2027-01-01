@@ -25,8 +25,9 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tee [-a] [FILE]...\nCopy standard input to each FILE, and also to standard output.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("tee (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("tee (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-a" || arg == "--append")) { append = true; continue; }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "tee: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
 

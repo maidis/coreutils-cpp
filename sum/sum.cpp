@@ -80,7 +80,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: sum [-r | -s] [FILE]...\nPrint BSD (-r) or SysV (-s) 16-bit checksum and block count.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("sum (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("sum (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-r") { sysv = false; continue; }
         if (!opts_done && (arg == "-s" || arg == "--sysv")) { sysv = true; continue; }
         files.push_back(arg);

@@ -40,7 +40,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: rm [-fdrRv] FILE...\nRemove (unlink) the FILE(s).");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("rm (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("rm (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.size() > 1 && arg[0] == '-' && arg[1] != '-') {
             for (char c : arg.substr(1)) {
                 if (c == 'f') force = true;

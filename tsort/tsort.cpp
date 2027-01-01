@@ -18,13 +18,21 @@ int main(int argc, char* argv[]) {
         std::println("Usage: tsort [FILE]\nWrite totally ordered list consistent with partial ordering in FILE.");
         return 0;
     }
-    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("tsort (coreutils-cpp C++26)"); return 0; }
+    if (argc == 2 && std::string_view(args[1]) == "--version") { std::println("tsort (coreutils-cpp C++26)"); return 0; }
+
+    std::size_t arg_idx = 1;
+    if (argc >= 2 && std::string_view(args[1]) == "--") {
+        arg_idx = 2;
+    } else if (argc >= 2 && std::string_view(args[1]).size() > 1 && std::string_view(args[1])[0] == '-') {
+        std::println(stderr, "tsort: unrecognized option '{}'", args[1]);
+        return 1;
+    }
 
     std::ifstream fin;
     std::istream* in = &std::cin;
-    if (argc >= 2 && std::string_view(args[1]) != "-") {
-        fin.open(args[1]);
-        if (!fin) { std::println(stderr, "tsort: {}: No such file", args[1]); return 1; }
+    if (arg_idx < args.size() && std::string_view(args[arg_idx]) != "-") {
+        fin.open(args[arg_idx]);
+        if (!fin) { std::println(stderr, "tsort: {}: No such file", args[arg_idx]); return 1; }
         in = &fin;
     }
 

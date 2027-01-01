@@ -93,7 +93,7 @@ int main(int argc, char* argv[]) {
                          "Split FILE into pieces by line numbers or /REGEXP/ patterns.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("csplit (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("csplit (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-s" || arg == "-q" || arg == "--silent" || arg == "--quiet")) { silent = true; continue; }
         if (!opts_done && (arg == "-z" || arg == "--elide-empty-files")) { elide_empty = true; continue; }
         if (!opts_done && (arg == "-f" || arg == "--prefix") && i + 1 < args.size()) { prefix = args[++i]; continue; }

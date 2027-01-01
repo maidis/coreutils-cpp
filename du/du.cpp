@@ -89,7 +89,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: du [-sahb] [-d DEPTH] [FILE]...\nSummarize disk usage of the set of FILEs.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("du (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("du (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-d" && i + 1 < args.size()) {
             const std::string_view val(args[++i]);
             std::size_t d = 0;

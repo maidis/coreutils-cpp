@@ -98,7 +98,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: base64 [-di] [-w COLS] [FILE]\nBase64 encode or decode FILE or standard input.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("base64 (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("base64 (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-d" || arg == "--decode")) { do_decode = true; continue; }
         if (!opts_done && (arg == "-i" || arg == "--ignore-garbage")) { ignore_garbage = true; continue; }
         if (!opts_done && (arg == "-w" || arg == "--wrap") && i + 1 < args.size()) {

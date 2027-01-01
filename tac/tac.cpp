@@ -50,7 +50,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: tac [-s SEPARATOR] [FILE]...\nWrite each FILE to stdout, last line first.");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("tac (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("tac (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && (arg == "-s" || arg == "--separator") && i + 1 < args.size()) {
             sep = args[++i];
             if (sep.empty()) { std::println(stderr, "tac: separator cannot be empty"); return 1; }

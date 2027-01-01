@@ -13,7 +13,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: link FILE1 FILE2\nCreate a hard link named FILE2 to existing FILE1.");
         return 0;
     }
-    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("link (coreutils-cpp C++26)"); return 0; }
+    if (argc == 2 && std::string_view(args[1]) == "--version") { std::println("link (coreutils-cpp C++26)"); return 0; }
     const std::size_t start = (argc >= 2 && std::string_view(args[1]) == "--") ? 2 : 1;
     if (args.size() - start != 2) {
         std::println(stderr, "link: {}", (args.size() - start) < 2 ? "missing operand" : "extra operand");

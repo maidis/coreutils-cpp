@@ -140,7 +140,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: test EXPRESSION\nEvaluate conditional expression (exit 0=true, 1=false, 2=error).");
         return 0;
     }
-    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("test (coreutils-cpp C++26)"); return 0; }
+    if (argc == 2 && std::string_view(args[1]) == "--version") { std::println("test (coreutils-cpp C++26)"); return 0; }
 
     std::vector<std::string_view> tokens;
     tokens.reserve(static_cast<std::size_t>(argc));

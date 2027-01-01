@@ -57,7 +57,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: nl [-b a|t|n] [-w WIDTH] [-v START] [-i INCR] [-s SEP] [FILE]...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("nl (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("nl (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-b" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             if (v == "a") opts.style = Style::All;
@@ -84,6 +84,7 @@ int main(int argc, char* argv[]) {
             opts.sep = args[++i];
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "nl: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");

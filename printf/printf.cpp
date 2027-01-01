@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <concepts>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -82,14 +83,29 @@ std::int64_t parse_int_arg(std::string_view s) {
     return neg ? -v : v;
 }
 
-double parse_double_arg(std::string_view s) {
-    if (s.empty()) return 0.0;
+template <typename T>
+concept HasFloatFromChars = std::floating_point<T> && requires(const char* p, T& v) {
+    std::from_chars(p, p, v, std::chars_format::general);
+};
+
+template <std::floating_point T>
+T parse_float_arg(std::string_view s) {
+    if (s.empty()) return T{0};
     if ((s[0] == '\'' || s[0] == '"') && s.size() >= 2) {
-        return static_cast<double>(static_cast<unsigned char>(s[1]));
+        return static_cast<T>(static_cast<unsigned char>(s[1]));
     }
-    const std::string tmp(s);
-    return std::strtod(tmp.c_str(), nullptr);
+    T val = 0;
+    if constexpr (HasFloatFromChars<T>) {
+        if (s.starts_with('+')) s.remove_prefix(1);
+        std::from_chars(s.data(), s.data() + s.size(), val, std::chars_format::general);
+    } else {
+        const std::string tmp(s);
+        val = static_cast<T>(std::strtod(tmp.c_str(), nullptr));
+    }
+    return val;
 }
+
+double parse_double_arg(std::string_view s) { return parse_float_arg<double>(s); }
 
 std::string build_std_spec(std::string_view flags, std::string_view width, std::string_view prec, char conv) {
     const bool left = flags.find('-') != std::string_view::npos;
@@ -134,7 +150,7 @@ int main(int argc, char* argv[]) {
         std::println("Usage: printf FORMAT [ARGUMENT]...\nFormat and print ARGUMENT(s) according to FORMAT.");
         return 0;
     }
-    if (argc == 2 && std::string_view(args[1]) =="--version") { std::println("printf (coreutils-cpp C++26)"); return 0; }
+    if (argc == 2 && std::string_view(args[1]) == "--version") { std::println("printf (coreutils-cpp C++26)"); return 0; }
     if (argc < 2) {
         std::println(stderr, "printf: missing operand");
         return 1;

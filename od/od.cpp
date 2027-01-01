@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
             std::println("Usage: od [-A d|o|x|n] [-t x1|o1|d1|u1|c] [-j SKIP] [-N BYTES] [FILE]...");
             return 0;
         }
-        if (!opts_done && arg =="--version") { std::println("od (coreutils-cpp C++26)"); return 0; }
+        if (!opts_done && arg == "--version") { std::println("od (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg.starts_with("-A")) {
             const std::string_view v = (arg.size() > 2) ? arg.substr(2) : (i + 1 < args.size() ? std::string_view(args[++i]) : "");
             if (v == "o") addr_base = AddrBase::Octal;
@@ -93,6 +93,7 @@ int main(int argc, char* argv[]) {
             else max_bytes = n;
             continue;
         }
+        if (!opts_done && arg.size() > 1 && arg[0] == '-') { std::println(stderr, "od: unrecognized option '{}'", arg); return 1; }
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
