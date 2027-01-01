@@ -1,6 +1,8 @@
 // tail — output the last part of files.
 // C++26 showcase: std::deque O(K) ring buffer, std::from_chars, std::expected.
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <deque>
@@ -62,7 +64,11 @@ void tail_lines(std::istream& in, CountSpec spec) {
 }
 
 void tail_bytes(std::istream& in, CountSpec spec) {
-    const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string data;
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        data.append(buf.data(), static_cast<std::size_t>(in.gcount()));
+    }
     if (spec.from_start) {
         const std::size_t off = (spec.count <= 1) ? 0 : static_cast<std::size_t>(std::min<std::uint64_t>(spec.count - 1, data.size()));
         std::cout.write(data.data() + off, static_cast<std::streamsize>(data.size() - off));

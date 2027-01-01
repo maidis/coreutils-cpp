@@ -3,8 +3,10 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <print>
 #include <span>
 #include <string>
@@ -35,29 +37,36 @@ void copy_stream(std::istream& in, const Options& opts, std::uint64_t& line_no, 
     }
 
     std::string line;
+    std::string out;
+    out.reserve(65536);
     while (std::getline(in, line)) {
         const bool is_blank = line.empty();
         if (opts.squeeze_blank && is_blank && prev_blank) continue;
         prev_blank = is_blank;
 
         if (opts.number_nonblank) {
-            if (!is_blank) std::print("{:6}\t", line_no++);
+            if (!is_blank) std::format_to(std::back_inserter(out), "{:6}\t", line_no++);
         } else if (opts.number_all) {
-            std::print("{:6}\t", line_no++);
+            std::format_to(std::back_inserter(out), "{:6}\t", line_no++);
         }
 
         if (opts.show_tabs) {
             for (char c : line) {
-                if (c == '\t') std::print("^I");
-                else std::print("{}", c);
+                if (c == '\t') out.append("^I");
+                else out.push_back(c);
             }
         } else {
-            std::print("{}", line);
+            out.append(line);
         }
 
-        if (opts.show_ends) std::print("$");
-        if (!in.eof()) std::print("\n");
+        if (opts.show_ends) out.push_back('$');
+        if (!in.eof()) out.push_back('\n');
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
+        }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -93,6 +102,8 @@ int main(int argc, char* argv[]) {
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     std::uint64_t line_no = 1;

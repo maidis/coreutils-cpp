@@ -15,22 +15,29 @@ namespace {
 
 void expand_stream(std::istream& in, std::size_t tab_stop, bool initial_only) {
     std::string line;
+    std::string out;
+    out.reserve(65536);
     while (std::getline(in, line)) {
         std::size_t col = 0;
         bool in_leading = true;
         for (char c : line) {
             if (c == '\t' && (!initial_only || in_leading)) {
                 const std::size_t spaces = tab_stop - (col % tab_stop);
-                std::print("{:>{}}", "", spaces);
+                out.append(spaces, ' ');
                 col += spaces;
             } else {
                 if (c != ' ' && c != '\t') in_leading = false;
-                std::print("{}", c);
+                out.push_back(c);
                 col = (c == '\b' && col > 0) ? (col - 1) : (col + 1);
             }
         }
-        if (!in.eof()) std::println("");
+        if (!in.eof()) out.push_back('\n');
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
+        }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -84,6 +91,8 @@ int main(int argc, char* argv[]) {
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     for (std::string_view path : files) {

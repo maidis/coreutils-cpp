@@ -14,6 +14,8 @@ namespace {
 
 void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
     std::string line;
+    std::string out;
+    out.reserve(65536);
     while (std::getline(in, line)) {
         std::size_t col = 0;
         std::size_t pending_spaces = 0;
@@ -21,7 +23,7 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
 
         auto flush_spaces = [&](bool emit_tabs) {
             if (!emit_tabs || pending_spaces == 0) {
-                if (pending_spaces > 0) std::print("{:>{}}", "", pending_spaces);
+                if (pending_spaces > 0) out.append(pending_spaces, ' ');
                 pending_spaces = 0;
                 return;
             }
@@ -30,11 +32,11 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
             while (pending_spaces > 0) {
                 const std::size_t to_stop = tab_stop - (cur % tab_stop);
                 if (pending_spaces >= to_stop && (to_stop > 1 || pending_spaces > 1)) {
-                    std::print("\t");
+                    out.push_back('\t');
                     cur += to_stop;
                     pending_spaces -= to_stop;
                 } else {
-                    std::print(" ");
+                    out.push_back(' ');
                     ++cur;
                     --pending_spaces;
                 }
@@ -49,18 +51,23 @@ void unexpand_stream(std::istream& in, std::size_t tab_stop, bool convert_all) {
             } else if (c == '\t' && active) {
                 const std::size_t adv = tab_stop - (col % tab_stop);
                 pending_spaces = 0;
-                std::print("\t");
+                out.push_back('\t');
                 col += adv;
             } else {
                 flush_spaces(active);
                 in_leading = false;
-                std::print("{}", c);
+                out.push_back(c);
                 col = (c == '\t') ? (col + (tab_stop - (col % tab_stop))) : (col + 1);
             }
         }
         flush_spaces(convert_all || in_leading);
-        if (!in.eof()) std::cout.put('\n');
+        if (!in.eof()) out.push_back('\n');
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
+        }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -115,6 +122,8 @@ int main(int argc, char* argv[]) {
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     for (std::string_view path : files) {

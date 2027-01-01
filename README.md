@@ -8,7 +8,7 @@
 
 **A textbook showcase of Modern C++26 and the C++ Standard Library (`std`), expressed through classic UNIX Core Utilities.**
 
-This repository is **not** a bloated drop-in GNU clone. Every utility here is a **completely self-contained, single `.cpp` file** (14–284 lines, average ~121 lines) written using **only the C++26 Standard Library** — with:
+This repository is **not** a bloated drop-in GNU clone. Every utility here is a **completely self-contained, single `.cpp` file** (14–284 lines, average ~123 lines) written using **only the C++26 Standard Library** — with:
 
 * **Zero external libraries** (no Boost, no third-party dependencies)
 * **Zero OS-specific headers** (no `<unistd.h>`, no `<windows.h>`, no `<sys/*>`)
@@ -90,7 +90,7 @@ ctest --test-dir build --output-on-failure
 | --- | --- | --- |
 | **Suite Coverage** | **66 / 107 (~62%)** | Pure Standard C++26 utilities; 41 OS-dependent/alias tools intentionally deferred |
 | **Average GNU Compatibility (Implemented 66)** | **~78%** | Estimated option & behavior parity against GNU Coreutils 9.x (everyday flags vs full GNU spec) |
-| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external dependencies across all 7,994 lines (enforced in CI) |
+| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external dependencies across all 8,098 lines (enforced in CI) |
 
 > *How `GNU Compat.` is estimated:* Each percentage reflects how much of the original GNU Coreutils 9.x command's option surface and behavior is covered by the standalone C++26 example. Core everyday POSIX/GNU flags are implemented; exotic OS-specific or GNU-only flags (e.g., SELinux `--context`, `--reflink`, `--backup=numbered`, `tail -f`, local timezone DB) are intentionally omitted to keep every file concise and readable.
 
@@ -142,27 +142,27 @@ ctest --test-dir build --output-on-failure
 
 | Utility | Lines | GNU Compat. | Key C++26 / `std` Features Demonstrated |
 | --- | ---: | ---: | --- |
-| [fold](fold/fold.cpp) | 130 | 95% | Space-aware line wrapping (`-b`, `-s`, `-w`), column tracking |
+| [fold](fold/fold.cpp) | 143 | 95% | Space-aware line wrapping (`-b`, `-s`, `-w`), column tracking |
 | [paste](paste/paste.cpp) | 110 | 90% | `std::unique_ptr<std::ifstream>` multi-stream parallel & serial merge (`-s`, `-d`) |
-| [head](head/head.cpp) | 150 | 85% | `std::deque` $O(K)$ sliding window for negative counts, `std::expected` (`-n`, `-c`, `-q`, `-v`) |
-| [cut](cut/cut.cpp) | 213 | 85% | Interval merging (`std::ranges::sort`), UTF-8 `-c` slicing, `std::expected` (`-b`, `-c`, `-f`, `-d`, `-s`, `--complement`) |
-| [expand](expand/expand.cpp) | 103 | 85% | `std::from_chars`, column-stop tab expansion (`-i`, `-t`) |
-| [unexpand](unexpand/unexpand.cpp) | 134 | 85% | Column-aligned space-to-tab compression (`-a`, `-t`) |
+| [head](head/head.cpp) | 155 | 85% | `std::deque` $O(K)$ sliding window for negative counts, `std::expected` (`-n`, `-c`, `-q`, `-v`) |
+| [cut](cut/cut.cpp) | 223 | 85% | Interval merging (`std::ranges::sort`), UTF-8 `-c` slicing, `std::expected` (`-b`, `-c`, `-f`, `-d`, `-s`, `--complement`) |
+| [expand](expand/expand.cpp) | 112 | 85% | `std::from_chars`, column-stop tab expansion (`-i`, `-t`) |
+| [unexpand](unexpand/unexpand.cpp) | 143 | 85% | Column-aligned space-to-tab compression (`-a`, `-t`) |
 | [tee](tee/tee.cpp) | 54 | 85% | `std::array` 64 KiB fan-out streaming to stdout + $N$ files (`-a`) |
-| [tac](tac/tac.cpp) | 78 | 80% | `std::ranges::views::reverse`, `std::string_view` (`-s`) |
+| [tac](tac/tac.cpp) | 82 | 80% | `std::ranges::views::reverse`, `std::string_view` (`-s`) |
 | [wc](wc/wc.cpp) | 159 | 80% | Single-pass streaming counter, UTF-8 codepoint counting, `std::format` (`-l`, `-w`, `-m`, `-c`, `-L`) |
-| [tr](tr/tr.cpp) | 159 | 80% | `std::array<unsigned char, 256>` $O(1)$ LUT, `std::iota`, POSIX classes (`-c`, `-d`, `-s`) |
+| [tr](tr/tr.cpp) | 169 | 80% | `std::array<unsigned char, 256>` $O(1)$ LUT, `std::iota`, POSIX classes (`-c`, `-d`, `-s`) |
 | [uniq](uniq/uniq.cpp) | 128 | 80% | `std::ranges::equal`, `std::string_view` key extraction, `std::format` (`-c`, `-d`, `-u`, `-i`, `-f`, `-s`) |
 | [comm](comm/comm.cpp) | 78 | 80% | $O(N + M)$ two-pointer sorted stream diff (`-1`, `-2`, `-3`) |
 | [shuf](shuf/shuf.cpp) | 97 | 80% | `std::ranges::shuffle`, `std::mt19937_64`, `std::uniform_int_distribution` (`-e`, `-r`, `-n`, `-i`) |
-| [cat](cat/cat.cpp) | 114 | 75% | `std::array` 64 KiB streaming, `std::ifstream`, `std::print` (`-n`, `-b`, `-s`, `-E`, `-T`) |
-| [nl](nl/nl.cpp) | 108 | 75% | `std::from_chars`, `std::println` aligned formatting (`-b`, `-w`, `-v`, `-i`, `-s`) |
-| [tail](tail/tail.cpp) | 144 | 65% | `std::deque` $O(K)$ ring buffer, `std::from_chars` (`-n [+]N`, `-c [+]N`, `-q`, `-v`) |
+| [cat](cat/cat.cpp) | 125 | 75% | `std::array` 64 KiB streaming, `std::ifstream`, `std::print` (`-n`, `-b`, `-s`, `-E`, `-T`) |
+| [nl](nl/nl.cpp) | 120 | 75% | `std::from_chars`, `std::println` aligned formatting (`-b`, `-w`, `-v`, `-i`, `-s`) |
+| [tail](tail/tail.cpp) | 150 | 65% | `std::deque` $O(K)$ ring buffer, `std::from_chars` (`-n [+]N`, `-c [+]N`, `-q`, `-v`) |
 | [join](join/join.cpp) | 146 | 65% | Sorted relational merge-join with Cartesian group expansion (`-1`, `-2`, `-t`, `-a`) |
 | [split](split/split.cpp) | 100 | 65% | Suffix odometer generation, `std::from_chars`, line/byte chunking (`-l`, `-b`, `-d`, `-a`) |
 | [fmt](fmt/fmt.cpp) | 129 | 60% | Knuth-Plass dynamic programming optimal paragraph wrapping (`-w`) |
 | [sort](sort/sort.cpp) | 284 | 60% | `std::ranges::{sort, stable_sort}`, natural version sort, field keys (`-n`, `-h`, `-V`, `-f`, `-b`, `-r`, `-u`, `-c`, `-t`, `-k`, `-o`) |
-| [csplit](csplit/csplit.cpp) | 221 | 65% | Context/regex file splitting with `std::regex`, `std::format` zero-padded names, `{N}`/`{*}` (`-f`, `-n`, `-s`, `-z`) |
+| [csplit](csplit/csplit.cpp) | 223 | 65% | Context/regex file splitting with `std::regex`, `std::format` zero-padded names, `{N}`/`{*}` (`-f`, `-n`, `-s`, `-z`) |
 | [pr](pr/pr.cpp) | 170 | 50% | Multi-column text pagination with `<chrono>` UTC headers & `std::format` alignment (`-t`, `-n`, `-d`, `-h`, `-l`, `-w`, `-COLUMN`) |
 
 ### Math, Graphs, Time, Encoding & Checksums (`std::bit`, `std::chrono`, `consteval`) (14 — Avg. ~78% GNU Compat.)
@@ -171,8 +171,8 @@ ctest --test-dir build --output-on-failure
 | --- | ---: | ---: | --- |
 | [sum](sum/sum.cpp) | 112 | 100% | `constexpr` `std::rotr` (`<bit>`) + `static_assert` vectors, BSD (`-r`) & SysV (`-s`) checksums |
 | [tsort](tsort/tsort.cpp) | 98 | 95% | Kahn's topological sort + cycle detection (`std::unordered_map`, `std::deque`) |
-| [base64](base64/base64.cpp) | 148 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, monadic `.transform`/`.or_else` (`-d`, `-i`, `-w`) |
-| [base32](base32/base32.cpp) | 146 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, bit-stream packing (`-d`, `-i`, `-w`) |
+| [base64](base64/base64.cpp) | 154 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, monadic `.transform`/`.or_else` (`-d`, `-i`, `-w`) |
+| [base32](base32/base32.cpp) | 153 | 95% | `consteval` LUT, `constexpr` `std::string`/`std::expected` self-tests, bit-stream packing (`-d`, `-i`, `-w`) |
 | [expr](expr/expr.cpp) | 212 | 90% | Recursive-descent parser, `std::expected`, `std::regex`, `std::from_chars` |
 | [seq](seq/seq.cpp) | 123 | 85% | `std::from_chars`, dynamic `std::format` width/precision (`-w`, `-s`) |
 | [factor](factor/factor.cpp) | 164 | 85% | `constexpr` deterministic Miller-Rabin (`static_assert` Mersenne $M_{61}$) + Pollard's rho, `std::gcd` (`-h`) |

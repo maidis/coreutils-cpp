@@ -57,11 +57,14 @@ def main() -> int:
         blob_mb = blob_16m.stat().st_size / (1024 * 1024)
 
         cases = [
+            ("cat (16 MiB binary)", [str(bin_dir / f"cat{ext}"), str(blob_16m)], ["cat", str(blob_16m)], blob_mb),
             ("wc (-l -w -c, 16 MiB text)", [str(bin_dir / f"wc{ext}"), "-l", "-w", "-c", str(text_16m)], ["wc", "-l", "-w", "-c", str(text_16m)], text_mb),
+            ("cut (-d' ' -f1,3, 16 MiB)", [str(bin_dir / f"cut{ext}"), "-d", " ", "-f1,3", str(text_16m)], ["cut", "-d", " ", "-f1,3", str(text_16m)], text_mb),
+            ("expand (-t4, 16 MiB text)", [str(bin_dir / f"expand{ext}"), "-t4", str(text_16m)], ["expand", "-t", "4", str(text_16m)], text_mb),
             ("sort (100k lines)", [str(bin_dir / f"sort{ext}"), str(unsorted)], ["sort", str(unsorted)], unsorted.stat().st_size / (1024 * 1024)),
             ("cksum (16 MiB binary)", [str(bin_dir / f"cksum{ext}"), str(blob_16m)], ["cksum", str(blob_16m)], blob_mb),
-            ("sha256sum (16 MiB binary)", [str(bin_dir / f"sha256sum{ext}"), str(blob_16m)], ["shasum", "-a", "256", str(blob_16m)] if shutil.which("shasum") else ["sha256sum", str(blob_16m)], blob_mb),
             ("b2sum (16 MiB binary)", [str(bin_dir / f"b2sum{ext}"), str(blob_16m)], ["b2sum", str(blob_16m)], blob_mb),
+            ("sha256sum (16 MiB binary)", [str(bin_dir / f"sha256sum{ext}"), str(blob_16m)], ["shasum", "-a", "256", str(blob_16m)] if shutil.which("shasum") else ["sha256sum", str(blob_16m)], blob_mb),
             ("base64 (16 MiB binary)", [str(bin_dir / f"base64{ext}"), str(blob_16m)], ["base64", str(blob_16m)], blob_mb),
             ("factor (64-bit semiprimes)", [str(bin_dir / f"factor{ext}"), "999999937", "1000000007", "2305843009213693951", "999999937000000007"], ["gfactor", "999999937", "1000000007", "2305843009213693951", "999999937000000007"], 0.0),
         ]

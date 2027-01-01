@@ -30,27 +30,27 @@ consteval std::array<std::int8_t, 256> make_decode_lut() {
 constexpr auto kDecodeLut = make_decode_lut();
 
 constexpr std::string encode(std::string_view in, std::size_t wrap) {
-    std::string raw;
-    raw.reserve(((in.size() + 2) / 3) * 4);
+    if (in.empty()) return {};
+    const std::size_t raw_len = ((in.size() + 2) / 3) * 4;
+    std::string out;
+    out.reserve(raw_len + (wrap > 0 ? (raw_len / wrap + 2) : 0));
+    std::size_t col = 0;
+    auto push = [&](char c) {
+        out.push_back(c);
+        if (wrap > 0 && ++col == wrap) { out.push_back('\n'); col = 0; }
+    };
     for (std::size_t i = 0; i < in.size(); i += 3) {
         const std::uint32_t b0 = static_cast<unsigned char>(in[i]);
         const std::uint32_t b1 = (i + 1 < in.size()) ? static_cast<unsigned char>(in[i + 1]) : 0;
         const std::uint32_t b2 = (i + 2 < in.size()) ? static_cast<unsigned char>(in[i + 2]) : 0;
         const std::uint32_t v = (b0 << 16) | (b1 << 8) | b2;
-        raw.push_back(kAlpha[(v >> 18) & 0x3FU]);
-        raw.push_back(kAlpha[(v >> 12) & 0x3FU]);
-        raw.push_back((i + 1 < in.size()) ? kAlpha[(v >> 6) & 0x3FU] : '=');
-        raw.push_back((i + 2 < in.size()) ? kAlpha[v & 0x3FU] : '=');
+        push(kAlpha[(v >> 18) & 0x3FU]);
+        push(kAlpha[(v >> 12) & 0x3FU]);
+        push((i + 1 < in.size()) ? kAlpha[(v >> 6) & 0x3FU] : '=');
+        push((i + 2 < in.size()) ? kAlpha[v & 0x3FU] : '=');
     }
-    if (raw.empty() || wrap == 0) return raw;
-
-    std::string wrapped;
-    wrapped.reserve(raw.size() + raw.size() / wrap + 2);
-    for (std::size_t i = 0; i < raw.size(); i += wrap) {
-        wrapped.append(raw, i, std::min(wrap, raw.size() - i));
-        wrapped.push_back('\n');
-    }
-    return wrapped;
+    if (wrap > 0 && col > 0) out.push_back('\n');
+    return out;
 }
 
 constexpr std::expected<std::string, std::string> decode(std::string_view in, bool ignore_garbage) {
@@ -129,7 +129,13 @@ int main(int argc, char* argv[]) {
         in = &fin;
     }
 
-    const std::string data((std::istreambuf_iterator<char>(*in)), std::istreambuf_iterator<char>());
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+    std::string data;
+    std::array<char, 65536> buf{};
+    while (in->read(buf.data(), static_cast<std::streamsize>(buf.size())) || in->gcount() > 0) {
+        data.append(buf.data(), static_cast<std::size_t>(in->gcount()));
+    }
     if (do_decode) {
         return decode(data, ignore_garbage)
             .transform([](const std::string& out) {

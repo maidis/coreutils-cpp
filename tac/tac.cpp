@@ -1,9 +1,9 @@
 // tac — concatenate and print files in reverse.
 // C++26 showcase: std::ranges::views::reverse, std::string_view, std::ifstream.
 
+#include <array>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <print>
 #include <ranges>
 #include <span>
@@ -14,7 +14,11 @@
 namespace {
 
 void tac_stream(std::istream& in, std::string_view sep) {
-    const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string data;
+    std::array<char, 65536> buf{};
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        data.append(buf.data(), static_cast<std::size_t>(in.gcount()));
+    }
     if (data.empty()) return;
 
     std::vector<std::string_view> records;

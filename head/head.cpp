@@ -1,6 +1,8 @@
 // head — output the first part of files.
 // C++26 showcase: std::deque (sliding window for negative -n/-c), std::from_chars, std::expected.
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <deque>
@@ -58,21 +60,24 @@ void head_lines(std::istream& in, CountSpec spec) {
 }
 
 void head_bytes(std::istream& in, CountSpec spec) {
+    std::array<char, 65536> buf{};
     if (!spec.all_but_last) {
         std::uint64_t left = spec.count;
-        char buf[8192];
         while (left > 0 && in) {
-            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(left, sizeof(buf)));
-            in.read(buf, static_cast<std::streamsize>(want));
+            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(left, buf.size()));
+            in.read(buf.data(), static_cast<std::streamsize>(want));
             const auto got = in.gcount();
             if (got <= 0) break;
-            std::cout.write(buf, got);
+            std::cout.write(buf.data(), got);
             left -= static_cast<std::uint64_t>(got);
         }
         return;
     }
 
-    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string data;
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        data.append(buf.data(), static_cast<std::size_t>(in.gcount()));
+    }
     if (data.size() > spec.count) {
         std::cout.write(data.data(), static_cast<std::streamsize>(data.size() - spec.count));
     }

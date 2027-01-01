@@ -28,8 +28,11 @@ std::size_t measure(std::string_view s, bool count_bytes) noexcept {
 
 void fold_stream(std::istream& in, std::size_t width, bool break_spaces, bool count_bytes) {
     std::string line;
+    std::string cur;
+    std::string out;
+    out.reserve(65536);
     while (std::getline(in, line)) {
-        std::string cur;
+        cur.clear();
         std::size_t col = 0;
         for (char c : line) {
             while (true) {
@@ -42,19 +45,27 @@ void fold_stream(std::istream& in, std::size_t width, bool break_spaces, bool co
                 if (break_spaces) {
                     const auto sp = cur.find_last_of(" \t");
                     if (sp != std::string::npos) {
-                        std::println("{}", std::string_view(cur).substr(0, sp + 1));
+                        out.append(cur, 0, sp + 1);
+                        out.push_back('\n');
                         cur.erase(0, sp + 1);
                         col = measure(cur, count_bytes);
                         continue;
                     }
                 }
-                std::println("{}", cur);
+                out.append(cur);
+                out.push_back('\n');
                 cur.clear();
                 col = 0;
             }
         }
-        std::print("{}{}", cur, in.eof() ? "" : "\n");
+        out.append(cur);
+        if (!in.eof()) out.push_back('\n');
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
+        }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -111,6 +122,8 @@ int main(int argc, char* argv[]) {
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     for (std::string_view path : files) {

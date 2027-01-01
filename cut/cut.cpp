@@ -93,49 +93,57 @@ std::size_t utf8_len(std::string_view s, std::size_t i) noexcept {
 
 void process(std::istream& in, Mode mode, const std::vector<Range>& ranges,
              char delim, bool only_delim, std::optional<std::string_view> out_delim) {
+    const std::string def_sep(1, delim);
+    const std::string_view sep = out_delim.value_or(def_sep);
     std::string line;
+    std::string out;
+    out.reserve(65536);
+
     while (std::getline(in, line)) {
         if (mode == Mode::Bytes) {
             for (std::size_t i = 0; i < line.size(); ++i) {
-                if (in_ranges(i + 1, ranges)) std::cout.put(line[i]);
+                if (in_ranges(i + 1, ranges)) out.push_back(line[i]);
             }
-            std::cout.put('\n');
+            out.push_back('\n');
         } else if (mode == Mode::Chars) {
             std::uint64_t idx = 1;
             for (std::size_t i = 0; i < line.size();) {
                 const std::size_t w = utf8_len(line, i);
-                if (in_ranges(idx, ranges)) std::cout.write(line.data() + i, static_cast<std::streamsize>(w));
+                if (in_ranges(idx, ranges)) out.append(line.data() + i, w);
                 i += w;
                 ++idx;
             }
-            std::cout.put('\n');
+            out.push_back('\n');
         } else {
             if (line.find(delim) == std::string::npos) {
-                if (!only_delim) std::println("{}", line);
-                continue;
-            }
-            const std::string def_sep(1, delim);
-            const std::string_view sep = out_delim.value_or(def_sep);
-            std::size_t pos = 0;
-            std::uint64_t field = 1;
-            bool first = true;
-            while (true) {
-                const std::size_t next = line.find(delim, pos);
-                const std::string_view sv = (next == std::string::npos)
-                    ? std::string_view(line).substr(pos)
-                    : std::string_view(line).substr(pos, next - pos);
-                if (in_ranges(field, ranges)) {
-                    if (!first) std::print("{}", sep);
-                    std::print("{}", sv);
-                    first = false;
+                if (!only_delim) { out.append(line); out.push_back('\n'); }
+            } else {
+                std::size_t pos = 0;
+                std::uint64_t field = 1;
+                bool first = true;
+                while (true) {
+                    const std::size_t next = line.find(delim, pos);
+                    const std::string_view sv = (next == std::string_view::npos)
+                        ? std::string_view(line).substr(pos)
+                        : std::string_view(line).substr(pos, next - pos);
+                    if (in_ranges(field, ranges)) {
+                        if (!first) out.append(sep);
+                        out.append(sv);
+                        first = false;
+                    }
+                    if (next == std::string_view::npos) break;
+                    pos = next + 1;
+                    ++field;
                 }
-                if (next == std::string::npos) break;
-                pos = next + 1;
-                ++field;
+                out.push_back('\n');
             }
-            std::println("");
+        }
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
         }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -194,6 +202,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     for (std::string_view path : files) {

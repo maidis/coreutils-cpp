@@ -3,8 +3,10 @@
 
 #include <charconv>
 #include <cstdint>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <print>
 #include <span>
 #include <string>
@@ -25,16 +27,24 @@ struct Options {
 
 void number_stream(std::istream& in, const Options& opts, std::int64_t& line_no) {
     std::string line;
+    std::string out;
+    out.reserve(65536);
+    const int blank_pad = opts.width + static_cast<int>(opts.sep.size()) - 1;
     while (std::getline(in, line)) {
         const bool should_num = (opts.style == Style::All) ||
                                 (opts.style == Style::NonEmpty && !line.empty());
         if (should_num) {
-            std::println("{:>{}}{}{}", line_no, opts.width, opts.sep, line);
+            std::format_to(std::back_inserter(out), "{:>{}}{}{}\n", line_no, opts.width, opts.sep, line);
             line_no += opts.step;
         } else {
-            std::println("{:{}} {}", "", opts.width + static_cast<int>(opts.sep.size()) - 1, line);
+            std::format_to(std::back_inserter(out), "{:{}} {}\n", "", blank_pad, line);
+        }
+        if (out.size() >= 65536) {
+            std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+            out.clear();
         }
     }
+    if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
 }
 
 } // namespace
@@ -88,6 +98,8 @@ int main(int argc, char* argv[]) {
         files.push_back(arg);
     }
     if (files.empty()) files.push_back("-");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
 
     int status = 0;
     std::int64_t line_no = opts.start;

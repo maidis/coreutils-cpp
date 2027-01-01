@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <iostream>
+#include <cstdio>
 #include <numeric>
 #include <print>
 #include <span>
@@ -138,13 +138,23 @@ int main(int argc, char* argv[]) {
     }
 
     std::array<char, 65536> in_buf{};
+    if (!del && !squeeze) {
+        // Fast path: in-place O(1) LUT translation with zero per-byte branches.
+        while (const std::size_t n = std::fread(in_buf.data(), 1, in_buf.size(), stdin)) {
+            for (std::size_t i = 0; i < n; ++i) {
+                in_buf[i] = static_cast<char>(trans_lut[static_cast<unsigned char>(in_buf[i])]);
+            }
+            std::fwrite(in_buf.data(), 1, n, stdout);
+        }
+        return 0;
+    }
+
     std::string out_buf;
     out_buf.reserve(65536);
     int last_emitted = -1;
 
-    while (std::cin.read(in_buf.data(), static_cast<std::streamsize>(in_buf.size())) || std::cin.gcount() > 0) {
+    while (const std::size_t n = std::fread(in_buf.data(), 1, in_buf.size(), stdin)) {
         out_buf.clear();
-        const auto n = static_cast<std::size_t>(std::cin.gcount());
         for (std::size_t i = 0; i < n; ++i) {
             const unsigned char raw = static_cast<unsigned char>(in_buf[i]);
             if (delete_lut[raw]) continue;
@@ -153,7 +163,7 @@ int main(int argc, char* argv[]) {
             out_buf.push_back(static_cast<char>(mapped));
             last_emitted = mapped;
         }
-        std::cout.write(out_buf.data(), static_cast<std::streamsize>(out_buf.size()));
+        std::fwrite(out_buf.data(), 1, out_buf.size(), stdout);
     }
     return 0;
 }

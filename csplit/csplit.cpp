@@ -167,6 +167,15 @@ int main(int argc, char* argv[]) {
     std::size_t file_idx = 0;
 
     for (const auto& pat : patterns) {
+        std::regex re;
+        if (pat.kind != Pattern::Kind::LineNumber) {
+            try {
+                re.assign(pat.regex_src);
+            } catch (const std::regex_error& e) {
+                std::println(stderr, "csplit: invalid regex '{}': {}", pat.regex_src, e.what());
+                return 1;
+            }
+        }
         const std::size_t runs = pat.repeat_forever ? lines.size() + 1 : (pat.repeat + 1);
         for (std::size_t r = 0; r < runs; ++r) {
             std::size_t target = 0;
@@ -179,13 +188,6 @@ int main(int argc, char* argv[]) {
                     return 1;
                 }
             } else {
-                std::regex re;
-                try {
-                    re.assign(pat.regex_src);
-                } catch (const std::regex_error& e) {
-                    std::println(stderr, "csplit: invalid regex '{}': {}", pat.regex_src, e.what());
-                    return 1;
-                }
                 const std::size_t search_start = (r > 0 && cur < lines.size()) ? (cur + 1) : cur;
                 std::size_t found = lines.size();
                 for (std::size_t idx = search_start; idx < lines.size(); ++idx) {
