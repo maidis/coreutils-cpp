@@ -11,7 +11,7 @@ This repository is **not** a bloated drop-in GNU clone. Every utility here is a 
 
 * **Zero external libraries** (no Boost, no third-party dependencies)
 * **Zero OS-specific headers** (no `<unistd.h>`, no `<windows.h>`, no `<sys/*>`)
-* **Zero `#ifdef` platform hacks** (identical code compiles on Linux, macOS, and Windows)
+* **Zero `#ifdef` platform hacks** (identical code compiles on Linux, macOS, Windows, and Haiku OS)
 * **Zero shared framework boilerplate** — open any `.cpp` file and compile it directly in one command!
 * **Compile-time `static_assert` self-verification** — CRC-32, MD5, SHA-256, Base64, Base32, and 64-bit Mersenne primality proofs run at *compile time*!
 
@@ -58,7 +58,13 @@ clang++ -std=c++26 -O2 factor/factor.cpp -o factor
 
 # MSVC (Windows)
 cl /std:c++latest /EHsc /O2 sha256sum\sha256sum.cpp
+
+# Haiku OS (x86_64 cross-compilation via CMake toolchain — zero code changes!)
+cmake -S . -B build-haiku -DCMAKE_TOOLCHAIN_FILE=cmake/haiku-x86_64-toolchain.cmake -DCOREUTILS_BUILD_TESTS=OFF
+cmake --build build-haiku --parallel 4
 ```
+
+> Native HaikuPorts packaging template is also provided in [packaging/haiku/coreutils_cpp.recipe](packaging/haiku/coreutils_cpp.recipe).
 
 Or build and test all **63 utilities** at once with CMake:
 

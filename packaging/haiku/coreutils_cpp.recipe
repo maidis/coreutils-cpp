@@ -1,0 +1,49 @@
+SUMMARY="Textbook Modern C++26 & Standard Library implementations of 63 Core Utilities"
+DESCRIPTION="A textbook showcase of Modern C++26 and the C++ Standard Library (std), \
+expressed through 63 standalone, single-file, zero-dependency implementations of classic \
+UNIX Core Utilities (zero #ifdef, zero OS headers)."
+HOMEPAGE="https://github.com/maidis/coreutils-cpp"
+COPYRIGHT="2024-2026 Anil Ozbek"
+LICENSE="Boost v1.0"
+REVISION="1"
+SOURCE_URI="https://github.com/maidis/coreutils-cpp/archive/refs/tags/v$portVersion.tar.gz"
+SOURCE_DIR="coreutils-cpp-$portVersion"
+
+ARCHITECTURES="all !x86_gcc2"
+SECONDARY_ARCHITECTURES="x86"
+
+PROVIDES="
+	coreutils_cpp$secondaryArchSuffix = $portVersion
+	"
+REQUIRES="
+	haiku$secondaryArchSuffix
+	"
+
+BUILD_REQUIRES="
+	haiku${secondaryArchSuffix}_devel
+	"
+BUILD_PREREQUIRES="
+	cmd:cmake >= 3.25
+	cmd:g++$secondaryArchSuffix >= 14
+	cmd:make
+	cmd:python3
+	"
+
+BUILD()
+{
+	cmake -S . -B build \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="$prefix" \
+		-DCMAKE_INSTALL_BINDIR="$prefix/bin/coreutils-cpp"
+	cmake --build build $jobArgs
+}
+
+INSTALL()
+{
+	cmake --install build
+}
+
+TEST()
+{
+	ctest --test-dir build --output-on-failure
+}
