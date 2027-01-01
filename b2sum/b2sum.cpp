@@ -1,10 +1,12 @@
 // b2sum — compute and check RFC 7693 BLAKE2b message digests.
-// C++26 showcase: constexpr BLAKE2b + static_assert RFC 7693 vectors, <bit> (std::rotr, std::bit_cast, std::byteswap).
+// C++26 showcase: constexpr BLAKE2b + static_assert RFC 7693 vectors, std::as_bytes (zero reinterpret_cast!),
+//                 <bit> (std::rotr, std::bit_cast, std::byteswap).
 
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -37,7 +39,7 @@ constexpr std::array<std::array<std::uint8_t, 16>, 12> kSigma = {{
     {14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3},
 }};
 
-constexpr std::uint64_t load_le64(const std::uint8_t* p) noexcept {
+constexpr std::uint64_t load_le64(const std::byte* p) noexcept {
     const auto v = std::bit_cast<std::uint64_t>(std::array{p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]});
     return (std::endian::native == std::endian::big) ? std::byteswap(v) : v;
 }
@@ -49,7 +51,7 @@ public:
         h_[0] ^= 0x01010000ULL ^ static_cast<std::uint64_t>(out_len_);
     }
 
-    constexpr void update(std::span<const std::uint8_t> data) noexcept {
+    constexpr void update(std::span<const std::byte> data) noexcept {
         std::size_t i = 0;
         while (i < data.size()) {
             if (buflen_ == 128) {
@@ -64,10 +66,10 @@ public:
         }
     }
 
-    constexpr std::string finalize_hex() {
+    [[nodiscard]] constexpr std::string finalize_hex() {
         constexpr std::string_view kHex = "0123456789abcdef";
         add_counter(buflen_);
-        std::fill(buf_.begin() + static_cast<std::ptrdiff_t>(buflen_), buf_.end(), std::uint8_t{0});
+        std::fill(buf_.begin() + static_cast<std::ptrdiff_t>(buflen_), buf_.end(), std::byte{0});
         compress(true);
 
         std::string hex;
@@ -83,7 +85,7 @@ public:
 private:
     std::array<std::uint64_t, 8> h_{};
     std::array<std::uint64_t, 2> t_{0, 0};
-    std::array<std::uint8_t, 128> buf_{};
+    std::array<std::byte, 128> buf_{};
     std::size_t buflen_ = 0;
     std::size_t out_len_ = 64;
 
@@ -130,11 +132,11 @@ private:
 
 constexpr std::string blake2b_of(std::string_view sv, std::size_t out_bytes = 64) {
     Blake2b b2(out_bytes);
-    std::array<std::uint8_t, 128> tmp{};
+    std::array<std::byte, 128> tmp{};
     std::size_t i = 0;
     while (i < sv.size()) {
         const std::size_t n = std::min(tmp.size(), sv.size() - i);
-        for (std::size_t k = 0; k < n; ++k) tmp[k] = static_cast<std::uint8_t>(sv[i + k]);
+        for (std::size_t k = 0; k < n; ++k) tmp[k] = std::byte{static_cast<unsigned char>(sv[i + k])};
         b2.update(std::span(tmp).first(n));
         i += n;
     }
@@ -153,7 +155,7 @@ std::string hash_stream(std::istream& in, std::size_t out_bytes) {
     Blake2b b2(out_bytes);
     std::array<char, 65536> buf{};
     while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
-        b2.update(std::span(reinterpret_cast<const std::uint8_t*>(buf.data()), static_cast<std::size_t>(in.gcount())));
+        b2.update(std::as_bytes(std::span(buf).first(static_cast<std::size_t>(in.gcount()))));
     }
     return b2.finalize_hex();
 }
@@ -178,8 +180,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-c" || arg == "--check")) { check_mode = true; continue; }
         if (!opts_done && (arg == "-l" || arg == "--length") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), bits);
-            if (ec != std::errc{} || ptr != v.data() + v.size() || bits == 0 || bits > 512 || (bits % 8) != 0) {
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), bits);
+            if (!res || res.ptr != v.data() + v.size() || bits == 0 || bits > 512 || (bits % 8) != 0) {
                 std::println(stderr, "b2sum: invalid digest length '{}' (must be 8..512, multiple of 8)", v);
                 return 1;
             }

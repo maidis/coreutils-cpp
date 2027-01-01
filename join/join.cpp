@@ -83,8 +83,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && (arg == "-1" || arg == "-2") && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t& dst = (arg == "-1") ? f1 : f2;
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), dst);
-            if (ec != std::errc{} || dst == 0) { std::println(stderr, "join: invalid field '{}'", v); return 1; }
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), dst);
+            if (!res || dst == 0) { std::println(stderr, "join: invalid field '{}'", v); return 1; }
             continue;
         }
         if (!opts_done && arg == "-t" && i + 1 < args.size()) {

@@ -1,9 +1,11 @@
 // sha256sum — compute and check FIPS 180-4 SHA-256 message digests.
-// C++26 showcase: constexpr SHA-256 + static_assert FIPS 180-4 vectors, <bit> (std::rotr, std::bit_cast, std::byteswap).
+// C++26 showcase: constexpr SHA-256 + static_assert FIPS 180-4 vectors, std::as_bytes (zero reinterpret_cast!),
+//                 <bit> (std::rotr, std::bit_cast, std::byteswap).
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -27,14 +29,14 @@ constexpr std::array<std::uint32_t, 64> kSha256K = {
     0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U,
 };
 
-constexpr std::uint32_t load_be32(const std::uint8_t* p) noexcept {
+constexpr std::uint32_t load_be32(const std::byte* p) noexcept {
     const auto v = std::bit_cast<std::uint32_t>(std::array{p[0], p[1], p[2], p[3]});
     return (std::endian::native == std::endian::little) ? std::byteswap(v) : v;
 }
 
 class Sha256 {
 public:
-    constexpr void update(std::span<const std::uint8_t> data) noexcept {
+    constexpr void update(std::span<const std::byte> data) noexcept {
         bits_ += static_cast<std::uint64_t>(data.size()) * 8ULL;
         std::size_t i = 0;
         if (len_ > 0) {
@@ -51,16 +53,18 @@ public:
         }
     }
 
-    constexpr std::string finalize_hex() {
+    [[nodiscard]] constexpr std::string finalize_hex() {
         constexpr std::string_view kHex = "0123456789abcdef";
         const std::uint64_t total_bits = bits_;
-        std::array<std::uint8_t, 64> pad{};
-        pad[0] = 0x80;
+        std::array<std::byte, 64> pad{};
+        pad[0] = std::byte{0x80};
         const std::size_t pad_len = (len_ < 56) ? (56 - len_) : (120 - len_);
         update(std::span(pad).first(pad_len));
 
-        std::array<std::uint8_t, 8> tail{};
-        for (int i = 0; i < 8; ++i) tail[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((total_bits >> ((7 - i) * 8)) & 0xFFU);
+        std::array<std::byte, 8> tail{};
+        for (int i = 0; i < 8; ++i) {
+            tail[static_cast<std::size_t>(i)] = std::byte{static_cast<unsigned char>((total_bits >> ((7 - i) * 8)) & 0xFFU)};
+        }
         update(tail);
 
         std::string hex;
@@ -76,11 +80,11 @@ private:
         0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
         0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U,
     };
-    std::array<std::uint8_t, 64> buf_{};
+    std::array<std::byte, 64> buf_{};
     std::size_t len_ = 0;
     std::uint64_t bits_ = 0;
 
-    constexpr void compress(const std::uint8_t* block) noexcept {
+    constexpr void compress(const std::byte* block) noexcept {
         std::array<std::uint32_t, 64> w{};
         for (std::size_t i = 0; i < 16; ++i) w[i] = load_be32(block + i * 4);
         for (std::size_t i = 16; i < 64; ++i) {
@@ -107,11 +111,11 @@ private:
 
 constexpr std::string sha256_of(std::string_view sv) {
     Sha256 sha;
-    std::array<std::uint8_t, 64> tmp{};
+    std::array<std::byte, 64> tmp{};
     std::size_t i = 0;
     while (i < sv.size()) {
         const std::size_t n = std::min(tmp.size(), sv.size() - i);
-        for (std::size_t k = 0; k < n; ++k) tmp[k] = static_cast<std::uint8_t>(sv[i + k]);
+        for (std::size_t k = 0; k < n; ++k) tmp[k] = std::byte{static_cast<unsigned char>(sv[i + k])};
         sha.update(std::span(tmp).first(n));
         i += n;
     }
@@ -126,7 +130,7 @@ std::string hash_stream(std::istream& in) {
     Sha256 sha;
     std::array<char, 65536> buf{};
     while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
-        sha.update(std::span(reinterpret_cast<const std::uint8_t*>(buf.data()), static_cast<std::size_t>(in.gcount())));
+        sha.update(std::as_bytes(std::span(buf).first(static_cast<std::size_t>(in.gcount()))));
     }
     return sha.finalize_hex();
 }

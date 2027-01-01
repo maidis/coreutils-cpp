@@ -110,8 +110,8 @@ int main(int argc, char* argv[]) {
     std::vector<std::string_view> files;
 
     auto parse_pos = [](std::string_view v, std::size_t& dst) -> bool {
-        auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), dst);
-        return ec == std::errc{} && ptr == v.data() + v.size() && dst > 0;
+        const auto res = std::from_chars(v.data(), v.data() + v.size(), dst);
+        return res && res.ptr == v.data() + v.size() && dst > 0;
     };
 
     bool opts_done = false;

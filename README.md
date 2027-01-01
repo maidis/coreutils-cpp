@@ -13,12 +13,13 @@ This repository is **not** a bloated drop-in GNU clone. Every utility here is a 
 * **Zero external libraries** (no Boost, no third-party dependencies)
 * **Zero OS-specific headers** (no `<unistd.h>`, no `<windows.h>`, no `<sys/*>`)
 * **Zero `#ifdef` platform hacks** (identical code compiles on Linux, macOS, Windows, and Haiku OS)
+* **Zero `reinterpret_cast` & zero manual memory management** (`std::as_bytes`, `std::bit_cast`, RAII — enforced in CI)
 * **Zero shared framework boilerplate** — open any `.cpp` file and compile it directly in one command!
 * **43 compile-time `static_assert` self-tests** — CRC-32, MD5, SHA-256, BLAKE2b, Base64, Base32, POSIX path rules, overflow-checked `expr` arithmetic, and 64-bit Mersenne primality proofs run at *compile time*!
 
 > Utilities that genuinely require OS-specific syscalls (`chown`, `kill`, `stty`, `who`, `uname`, `tty`, `chroot`, `mknod`, etc.) are intentionally left out until future C++ standards provide clean standard abstractions for them.
 >
-> **Honest note on ISO C++ boundaries:** Most idioms used here span C++17 (`std::filesystem`, `std::from_chars`), C++20 (`std::ranges`, `std::format`, `consteval`, `<chrono>` calendars, `concept`), and C++23 (`std::print`, `std::expected`, `std::byteswap`), compiled strictly under **`-std=c++26`** across all 4 platforms. Also note that ISO C++ still lacks a standard API to switch pre-opened `std::cin`/`std::cout` to binary mode on Windows (where `\n` translates to `\r\n` on pipes; file operands use `std::ios::binary` and are unaffected — see [ADR-006 & ADR-007](docs/DESIGN.md)).
+> **Honest note on ISO C++ boundaries:** Idioms used here span C++17 (`std::filesystem`, `std::from_chars`), C++20 (`std::ranges`, `std::format`, `consteval`, `<chrono>` calendars, `concept`, `std::as_bytes`), C++23 (`std::print`, `std::expected`, `std::byteswap`), and C++26 (`P2497R0` `std::from_chars_result::operator bool()`), compiled strictly under **`-std=c++26`** across all 4 platforms (see [docs/CPP26_GUIDE.md](docs/CPP26_GUIDE.md) for our cross-stdlib C++26 feature convergence matrix). Also note that ISO C++ still lacks a standard API to switch pre-opened `std::cin`/`std::cout` to binary mode on Windows (where `\n` translates to `\r\n` on pipes; file operands use `std::ios::binary` and are unaffected — see [ADR-006 & ADR-007](docs/DESIGN.md)).
 
 ---
 
@@ -90,7 +91,7 @@ ctest --test-dir build --output-on-failure
 | --- | --- | --- |
 | **Suite Coverage** | **66 / 107 (~62%)** | Pure Standard C++26 utilities; 41 OS-dependent/alias tools intentionally deferred |
 | **Average GNU Compatibility (Implemented 66)** | **~78%** | Estimated option & behavior parity against GNU Coreutils 9.x (everyday flags vs full GNU spec) |
-| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external dependencies across all 8,437 lines (enforced in CI) |
+| **Standard Purity** | **100%** | 0 `#ifdef`, 0 OS headers, 0 external deps, 0 `reinterpret_cast` across all 8,450 lines (enforced in CI) |
 
 > *How `GNU Compat.` is estimated:* Each percentage reflects how much of the original GNU Coreutils 9.x command's option surface and behavior is covered by the standalone C++26 example. Core everyday POSIX/GNU flags are implemented; exotic OS-specific or GNU-only flags (e.g., SELinux `--context`, `--reflink`, `--backup=numbered`, `tail -f`, local timezone DB) are intentionally omitted to keep every file concise and readable.
 
@@ -154,7 +155,7 @@ ctest --test-dir build --output-on-failure
 | [tr](tr/tr.cpp) | 171 | 80% | `std::array<unsigned char, 256>` $O(1)$ LUT, `std::iota`, POSIX classes (`-c`, `-d`, `-s`) |
 | [uniq](uniq/uniq.cpp) | 128 | 80% | `std::ranges::equal`, `std::string_view` key extraction, `std::format` (`-c`, `-d`, `-u`, `-i`, `-f`, `-s`) |
 | [comm](comm/comm.cpp) | 78 | 80% | $O(N + M)$ two-pointer sorted stream diff (`-1`, `-2`, `-3`) |
-| [shuf](shuf/shuf.cpp) | 97 | 80% | `std::ranges::shuffle`, `std::mt19937_64`, `std::uniform_int_distribution` (`-e`, `-r`, `-n`, `-i`) |
+| [shuf](shuf/shuf.cpp) | 100 | 80% | `std::ranges::shuffle`, `std::mt19937_64`, `std::uniform_int_distribution` (`-e`, `-r`, `-n`, `-i`) |
 | [cat](cat/cat.cpp) | 136 | 75% | `std::array` 64 KiB streaming, `std::ifstream`, `std::print` (`-n`, `-b`, `-s`, `-E`, `-T`) |
 | [nl](nl/nl.cpp) | 122 | 75% | `std::from_chars`, `std::println` aligned formatting (`-b`, `-w`, `-v`, `-i`, `-s`) |
 | [tail](tail/tail.cpp) | 179 | 65% | `std::deque` $O(K)$ ring buffer, `std::from_chars` (`-n [+]N`, `-c [+]N`, `-q`, `-v`) |
@@ -177,9 +178,9 @@ ctest --test-dir build --output-on-failure
 | [seq](seq/seq.cpp) | 123 | 85% | `std::from_chars`, dynamic `std::format` width/precision (`-w`, `-s`) |
 | [factor](factor/factor.cpp) | 164 | 85% | `constexpr` deterministic Miller-Rabin (`static_assert` Mersenne $M_{61}$) + Pollard's rho, `std::gcd` (`-h`) |
 | [cksum](cksum/cksum.cpp) | 123 | 75% | `consteval` POSIX CRC-32 LUT + `constexpr` streaming engine + `static_assert` vectors |
-| [b2sum](b2sum/b2sum.cpp) | 241 | 75% | `constexpr` RFC 7693 BLAKE2b + `static_assert` vectors, `std::rotr`, `std::bit_cast`, `std::byteswap` (`-l`, `-c`) |
-| [md5sum](md5sum/md5sum.cpp) | 202 | 70% | `constexpr` RFC 1321 MD5 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotl` (`-c`) |
-| [sha256sum](sha256sum/sha256sum.cpp) | 201 | 70% | `constexpr` FIPS 180-4 SHA-256 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotr` (`-c`) |
+| [b2sum](b2sum/b2sum.cpp) | 243 | 75% | `constexpr` RFC 7693 BLAKE2b + `static_assert` vectors, `std::as_bytes`, `std::rotr`, `std::bit_cast`, `std::byteswap` (`-l`, `-c`) |
+| [md5sum](md5sum/md5sum.cpp) | 206 | 70% | `constexpr` RFC 1321 MD5 + `static_assert` vectors, `std::as_bytes`, `std::bit_cast`, `std::byteswap`, `std::rotl` (`-c`) |
+| [sha256sum](sha256sum/sha256sum.cpp) | 205 | 70% | `constexpr` FIPS 180-4 SHA-256 + `static_assert` vectors, `std::as_bytes`, `std::bit_cast`, `std::byteswap`, `std::rotr` (`-c`) |
 | [numfmt](numfmt/numfmt.cpp) | 156 | 55% | SI/IEC human-readable scaling, `std::expected`, `std::format` (`--from`, `--to`, `--padding`) |
 | [od](od/od.cpp) | 133 | 55% | Hex/octal/decimal/char binary dumper with `std::format` (`-A`, `-t`, `-j`, `-N`) |
 | [date](date/date.cpp) | 147 | 40% | Pure `<chrono>` (`sys_days`, `year_month_day`, `weekday`, `hh_mm_ss`) + monadic `std::expected` |

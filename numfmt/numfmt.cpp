@@ -30,8 +30,8 @@ bool parse_exact_float(std::string_view s, T& out) {
     if (s.empty()) return false;
     if constexpr (HasFloatFromChars<T>) {
         if (s.starts_with('+')) s.remove_prefix(1);
-        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
-        return ec == std::errc{} && ptr == s.data() + s.size() && std::isfinite(out);
+        const auto res = std::from_chars(s.data(), s.data() + s.size(), out, std::chars_format::general);
+        return res && res.ptr == s.data() + s.size() && std::isfinite(out);
     } else {
         const std::string tmp(s);
         char* end = nullptr;
@@ -121,8 +121,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && arg.starts_with("--to=")) { to = parse_scale(arg.substr(5)); continue; }
         if (!opts_done && arg.starts_with("--padding=")) {
             const std::string_view v = arg.substr(10);
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), padding);
-            if (ec != std::errc{} || ptr != v.data() + v.size()) {
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), padding);
+            if (!res || res.ptr != v.data() + v.size()) {
                 std::println(stderr, "numfmt: invalid padding value '{}'", v);
                 return 1;
             }

@@ -93,8 +93,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && arg == "-d" && i + 1 < args.size()) {
             const std::string_view val(args[++i]);
             std::size_t d = 0;
-            auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), d);
-            if (ec != std::errc{} || ptr != val.data() + val.size()) {
+            const auto res = std::from_chars(val.data(), val.data() + val.size(), d);
+            if (!res || res.ptr != val.data() + val.size()) {
                 std::println(stderr, "du: invalid max depth '{}'", val);
                 return 1;
             }

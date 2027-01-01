@@ -32,6 +32,11 @@ jobs:
             exit 1
           fi
 
+          if grep -rnE '\breinterpret_cast\s*<' */*.cpp; then
+            echo "ERROR: Found reinterpret_cast! Use std::as_bytes, std::bit_cast, or typed buffers instead."
+            exit 1
+          fi
+
           # Verify every utility provides --help and --version
           for f in */*.cpp; do
             grep -q '"--help"' "$f" || { echo "ERROR: $f missing --help"; exit 1; }

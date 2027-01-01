@@ -37,8 +37,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && arg == "-n" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
             std::size_t n = 0;
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
-            if (ec != std::errc{} || ptr != v.data() + v.size()) {
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), n);
+            if (!res || res.ptr != v.data() + v.size()) {
                 std::println(stderr, "shuf: invalid line count '{}'", v);
                 return 1;
             }
@@ -49,10 +49,13 @@ int main(int argc, char* argv[]) {
             const std::string_view v(args[++i]);
             const auto dash = v.find('-');
             std::int64_t lo = 0, hi = 0;
-            if (dash == std::string_view::npos ||
-                std::from_chars(v.data(), v.data() + dash, lo).ec != std::errc{} ||
-                std::from_chars(v.data() + dash + 1, v.data() + v.size(), hi).ec != std::errc{} ||
-                lo > hi) {
+            bool ok = (dash != std::string_view::npos);
+            if (ok) {
+                const auto r1 = std::from_chars(v.data(), v.data() + dash, lo);
+                const auto r2 = std::from_chars(v.data() + dash + 1, v.data() + v.size(), hi);
+                ok = r1 && r1.ptr == v.data() + dash && r2 && r2.ptr == v.data() + v.size() && lo <= hi;
+            }
+            if (!ok) {
                 std::println(stderr, "shuf: invalid input range '{}'", v);
                 return 1;
             }

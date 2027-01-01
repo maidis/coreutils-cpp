@@ -58,8 +58,8 @@ int main(int argc, char* argv[]) {
         }
         if (!opts_done && arg == "--version") { std::println("expand (coreutils-cpp C++26)"); return 0; }
         auto parse_tab = [&](std::string_view v) -> bool {
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), tab_stop);
-            if (ec != std::errc{} || ptr != v.data() + v.size() || tab_stop == 0) {
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), tab_stop);
+            if (!res || res.ptr != v.data() + v.size() || tab_stop == 0) {
                 std::println(stderr, "expand: invalid tab size '{}'", v);
                 return false;
             }

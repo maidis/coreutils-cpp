@@ -10,6 +10,7 @@
    * **Zero `#if` / `#ifdef` / `#ifndef` / `#pragma`** anywhere in `*/*.cpp`.
    * **Zero OS headers** (`<unistd.h>`, `<windows.h>`, `<sys/*>`, `<fcntl.h>`, `<termios.h>`, `<dirent.h>`, etc.).
    * **Zero external libraries** (no Boost, OpenSSL, PCRE2, or third-party headers).
+   * **Zero `reinterpret_cast`** (use `std::as_bytes`, `std::bit_cast`, or typed buffers).
 2. **One Utility = One Self-Contained `.cpp` File:**
    * Every tool lives in `<name>/<name>.cpp` and must compile directly without CMake:
      ```bash
@@ -48,6 +49,7 @@
 # 1. Purity check (must print nothing and exit 0)
 ! grep -rnE '^\s*#\s*(if|ifdef|ifndef|elif|pragma)\b' */*.cpp
 ! grep -rnE '#\s*include\s*[<"](unistd|windows|win32|sys/|fcntl|termios|dirent|pwd|grp|pthread|dlfcn|boost/)' */*.cpp
+! grep -rnE '\breinterpret_cast\s*<' */*.cpp
 
 # 2. Build & run test suite
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

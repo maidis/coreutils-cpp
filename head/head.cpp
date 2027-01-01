@@ -30,8 +30,8 @@ std::expected<CountSpec, std::string> parse_count(std::string_view s) {
         spec.all_but_last = true;
         s.remove_prefix(1);
     }
-    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), spec.count);
-    if (ec != std::errc{} || ptr != s.data() + s.size()) {
+    const auto res = std::from_chars(s.data(), s.data() + s.size(), spec.count);
+    if (!res || res.ptr != s.data() + s.size()) {
         return std::unexpected(std::format("invalid count '{}'", s));
     }
     return spec;

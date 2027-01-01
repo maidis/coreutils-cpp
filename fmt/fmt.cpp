@@ -100,8 +100,8 @@ int main(int argc, char* argv[]) {
         if (!opts_done && arg == "--version") { std::println("fmt (coreutils-cpp C++26)"); return 0; }
         if (!opts_done && arg == "-w" && i + 1 < args.size()) {
             const std::string_view v(args[++i]);
-            auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), width);
-            if (ec != std::errc{} || ptr != v.data() + v.size() || width == 0) {
+            const auto res = std::from_chars(v.data(), v.data() + v.size(), width);
+            if (!res || res.ptr != v.data() + v.size() || width == 0) {
                 std::println(stderr, "fmt: invalid width '{}'", v);
                 return 1;
             }
