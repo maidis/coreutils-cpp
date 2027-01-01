@@ -67,11 +67,11 @@ int main(int argc, char* argv[]) {
             std::string line;
             std::size_t idx = 0;
             while (std::getline(*in, line)) {
-                if (idx > 0) std::cout.put(delims[(idx - 1) % delims.size()]);
-                std::cout << line;
+                if (idx > 0) std::print("{}", delims[(idx - 1) % delims.size()]);
+                std::print("{}", line);
                 ++idx;
             }
-            if (idx > 0) std::cout.put('\n');
+            if (idx > 0) std::println("");
         }
         return status;
     }
@@ -98,10 +98,10 @@ int main(int argc, char* argv[]) {
         }
         if (!any_read) break;
         for (std::size_t i = 0; i < row.size(); ++i) {
-            if (i > 0) std::cout.put(delims[(i - 1) % delims.size()]);
-            std::cout << row[i];
+            if (i > 0) std::print("{}", delims[(i - 1) % delims.size()]);
+            std::print("{}", row[i]);
         }
-        std::cout.put('\n');
+        std::println("");
     }
     return 0;
 }

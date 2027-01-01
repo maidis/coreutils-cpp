@@ -1,5 +1,5 @@
 // basename — strip directory and suffix from filenames.
-// C++26 showcase: std::string_view, std::span, std::print.
+// C++26 showcase: constexpr std::string_view slicing + static_assert self-tests, std::span, std::print.
 
 #include <print>
 #include <span>
@@ -8,7 +8,7 @@
 
 namespace {
 
-std::string_view compute_basename(std::string_view path, std::string_view suffix) noexcept {
+constexpr std::string_view compute_basename(std::string_view path, std::string_view suffix) noexcept {
     if (path.empty()) return {};
     while (path.size() > 1 && (path.back() == '/' || path.back() == '\\')) {
         path.remove_suffix(1);
@@ -23,6 +23,12 @@ std::string_view compute_basename(std::string_view path, std::string_view suffix
     }
     return path;
 }
+
+static_assert(compute_basename("/usr/bin/sort", "") == "sort");
+static_assert(compute_basename("/usr/bin/sort///", "") == "sort");
+static_assert(compute_basename("foo.cpp", ".cpp") == "foo");
+static_assert(compute_basename(".cpp", ".cpp") == ".cpp");
+static_assert(compute_basename("/", "") == "/");
 
 } // namespace
 

@@ -50,6 +50,9 @@ clang++ -std=c++26 -O2 -Wall -Wextra -Wpedantic sha256sum/sha256sum.cpp -o sha25
 | [fmt/fmt.cpp](../fmt/fmt.cpp) | ~125 | Knuth-Plass DP optimal paragraph breaking ($O(N \cdot W)$) | `std::vector` DP table, `std::from_chars` |
 | [md5sum/md5sum.cpp](../md5sum/md5sum.cpp) | ~187 | RFC 1321 streaming MD5 ($O(N)$) | `constexpr` MD5 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotl` |
 | [sha256sum/sha256sum.cpp](../sha256sum/sha256sum.cpp) | ~186 | FIPS 180-4 streaming SHA-256 ($O(N)$) | `constexpr` SHA-256 + `static_assert` vectors, `std::bit_cast`, `std::byteswap`, `std::rotr` |
+| [b2sum/b2sum.cpp](../b2sum/b2sum.cpp) | ~228 | RFC 7693 streaming BLAKE2b ($O(N)$) | `constexpr` BLAKE2b + `static_assert` vectors, `std::rotr`, `std::bit_cast`, `std::byteswap` |
+| [csplit/csplit.cpp](../csplit/csplit.cpp) | ~211 | Regex/context file splitter ($O(N \cdot P)$) | `std::regex`, dynamic `std::format` names, `std::expected` |
+| [pr/pr.cpp](../pr/pr.cpp) | ~158 | Multi-column text paginator ($O(N)$) | `<chrono>` UTC headers, `std::format` column alignment |
 | [date/date.cpp](../date/date.cpp) | ~144 | ISO-8601 & Unix epoch UTC calendar engine ($O(1)$) | `<chrono>` (`sys_days`, `year_month_day`, `weekday`, `hh_mm_ss`), monadic `std::expected` |
 | [printf/printf.cpp](../printf/printf.cpp) | ~242 | POSIX format string interpreter | Pure `std::vformat` + `std::make_format_args` (zero `snprintf`!) |
 | [expr/expr.cpp](../expr/expr.cpp) & [test/test.cpp](../test/test.cpp) | ~160–210 | Recursive-descent expression parsers ($O(N)$) | `std::expected`, `std::regex`, `std::filesystem` |
@@ -65,7 +68,7 @@ clang++ -std=c++26 -O2 -Wall -Wextra -Wpedantic sha256sum/sha256sum.cpp -o sha25
 | --- | --- |
 | **`std::print` & `std::println`** | Used across all 63 utilities (e.g., [true.cpp](../true/true.cpp), [ls.cpp](../ls/ls.cpp), [df.cpp](../df/df.cpp)) |
 | **`std::vformat` & `std::make_format_args`** | [printf/printf.cpp](../printf/printf.cpp) (runtime POSIX format translation without `snprintf`) |
-| **`constexpr` algorithms + `static_assert` self-tests** | [cksum.cpp](../cksum/cksum.cpp), [sum.cpp](../sum/sum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [factor.cpp](../factor/factor.cpp) |
+| **`constexpr` algorithms + `static_assert` self-tests** | [cksum.cpp](../cksum/cksum.cpp), [sum.cpp](../sum/sum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp), [b2sum.cpp](../b2sum/b2sum.cpp), [factor.cpp](../factor/factor.cpp), [basename.cpp](../basename/basename.cpp), [dirname.cpp](../dirname/dirname.cpp), [pathchk.cpp](../pathchk/pathchk.cpp) |
 | **Monadic `std::expected` (`.transform` / `.or_else`)** | [date.cpp](../date/date.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp) |
 | **`consteval` compile-time tables** | [cksum.cpp](../cksum/cksum.cpp), [base64.cpp](../base64/base64.cpp), [base32.cpp](../base32/base32.cpp) |
 | **`<bit>` (`std::rotl`, `std::rotr`, `std::bit_cast`, `std::byteswap`, `std::endian`)** | [sum.cpp](../sum/sum.cpp), [md5sum.cpp](../md5sum/md5sum.cpp), [sha256sum.cpp](../sha256sum/sha256sum.cpp) |

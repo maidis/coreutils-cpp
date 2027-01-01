@@ -38,8 +38,7 @@ void head_lines(std::istream& in, CountSpec spec) {
     if (!spec.all_but_last) {
         std::string line;
         for (std::uint64_t n = 0; n < spec.count && std::getline(in, line); ++n) {
-            std::cout << line;
-            if (!in.eof()) std::cout << '\n';
+            std::print("{}{}", line, in.eof() ? "" : "\n");
         }
         return;
     }
@@ -51,7 +50,7 @@ void head_lines(std::istream& in, CountSpec spec) {
         if (!in.eof()) line.push_back('\n');
         window.push_back(std::move(line));
         if (window.size() > spec.count) {
-            std::cout << window.front();
+            std::print("{}", window.front());
             window.pop_front();
         }
     }

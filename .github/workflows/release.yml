@@ -151,7 +151,7 @@ jobs:
           make install-gcc install-target-libgcc install-target-libstdc++-v3
           rm -rf /tmp/haiku-build
 
-      - name: Cross-compile all 63 utilities for Haiku x86_64
+      - name: Cross-compile all 66 utilities for Haiku x86_64
         shell: bash
         run: |
           set -euo pipefail
@@ -161,7 +161,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCOREUTILS_BUILD_TESTS=OFF
           cmake --build build-haiku --parallel 4
-          test "$(ls -1 build-haiku/bin | wc -l)" -eq 63
+          test "$(ls -1 build-haiku/bin | wc -l)" -eq 66
 
       - name: Package Haiku release archive
         shell: bash
@@ -206,5 +206,5 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           gh release create "${TAG}" release-assets/* \
             --title "coreutils-cpp ${TAG}" \
-            --notes "Textbook Modern C++26 & Standard Library showcase — 63 self-contained, single-file, zero-dependency coreutils for Linux, macOS, Windows, and Haiku OS." \
+            --notes "Textbook Modern C++26 & Standard Library showcase — 66 self-contained, single-file, zero-dependency coreutils for Linux, macOS, Windows, and Haiku OS." \
             --verify-tag || gh release upload "${TAG}" release-assets/* --clobber

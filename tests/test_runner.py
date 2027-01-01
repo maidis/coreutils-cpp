@@ -18,11 +18,11 @@ from pathlib import Path
 
 IS_WIN = platform.system() == "Windows"
 
-ALL_63 = [
-    "base32", "base64", "basename", "cat", "chmod", "cksum", "comm", "cp", "cut", "date",
+ALL_66 = [
+    "b2sum", "base32", "base64", "basename", "cat", "chmod", "cksum", "comm", "cp", "csplit", "cut", "date",
     "df", "dirname", "du", "echo", "expand", "expr", "factor", "false", "fmt", "fold",
     "head", "join", "link", "ln", "ls", "md5sum", "mkdir", "mktemp", "mv", "nl",
-    "nproc", "numfmt", "od", "paste", "pathchk", "printf", "pwd", "readlink", "realpath", "rm",
+    "nproc", "numfmt", "od", "paste", "pathchk", "pr", "printf", "pwd", "readlink", "realpath", "rm",
     "rmdir", "seq", "sha256sum", "shuf", "sleep", "sort", "split", "stat", "sum", "tac",
     "tail", "tee", "test", "touch", "tr", "true", "truncate", "tsort", "unexpand", "uniq",
     "unlink", "wc", "yes",
@@ -69,8 +69,8 @@ def main() -> int:
         tmp = Path(td)
         r = Runner(args.bin_dir, tmp)
 
-        # 1. All 63 binaries exist and handle --help
-        for u in ALL_63:
+        # 1. All 66 binaries exist and handle --help
+        for u in ALL_66:
             p = r.exe(u)
             r.check(p.is_file(), f"exists:{u}")
             if p.is_file():
@@ -210,6 +210,28 @@ def main() -> int:
         r.check(r.run("sum", ["-s", str(h_file)]).stdout.startswith(b"542 1"), "sum:-s")
         r.check(r.run("md5sum", [str(h_file)]).stdout.startswith(hashlib.md5(b"hello\n").hexdigest().encode()), "md5sum")
         r.check(r.run("sha256sum", [str(h_file)]).stdout.startswith(hashlib.sha256(b"hello\n").hexdigest().encode()), "sha256sum")
+        r.check(r.run("b2sum", [str(h_file)]).stdout.startswith(hashlib.blake2b(b"hello\n").hexdigest().encode()), "b2sum")
+        r.check(
+            r.run("b2sum", ["-l", "256", str(h_file)]).stdout.startswith(
+                hashlib.blake2b(b"hello\n", digest_size=32).hexdigest().encode()
+            ),
+            "b2sum:-l256",
+        )
+
+        # csplit & pr
+        cs_in = tmp / "csplit_in.txt"
+        cs_in.write_bytes(b"intro\n=== A ===\nbody1\n=== B ===\nbody2\n")
+        r.check(
+            r.run("csplit", ["-s", "-f", str(tmp / "sec_"), str(cs_in), "/^===/", "{*}"]).returncode == 0
+            and (tmp / "sec_00").read_bytes() == b"intro\n"
+            and (tmp / "sec_01").read_bytes() == b"=== A ===\nbody1\n"
+            and (tmp / "sec_02").read_bytes() == b"=== B ===\nbody2\n",
+            "csplit:regex",
+        )
+        pr_out = norm(r.run("pr", ["-t", "-2", "-w", "20", "-s", "|"], stdin=b"a\nb\nc\nd\n").stdout)
+        r.check(b"|" in pr_out and b"a" in pr_out and b"d" in pr_out, "pr:2col")
+        pr_hdr = norm(r.run("pr", ["-h", "TITLE", "-l", "12"], stdin=b"hello\n").stdout)
+        r.check(b"TITLE" in pr_hdr and b"Page 1" in pr_hdr, "pr:header")
 
         # 6. Edge Cases: Empty inputs (0 bytes)
         empty_f = tmp / "empty.bin"

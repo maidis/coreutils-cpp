@@ -14,6 +14,26 @@ constexpr bool is_posix_portable_char(char c) noexcept {
            (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
 }
 
+constexpr bool is_posix_portable_path(std::string_view path) noexcept {
+    if (path.empty() || path.size() >= 256) return false;
+    std::size_t pos = 0;
+    while (pos < path.size()) {
+        while (pos < path.size() && (path[pos] == '/' || path[pos] == '\\')) ++pos;
+        const std::size_t start = pos;
+        while (pos < path.size() && path[pos] != '/' && path[pos] != '\\') ++pos;
+        const std::string_view comp = path.substr(start, pos - start);
+        if (comp.empty()) continue;
+        if (comp.size() > 14 || comp.front() == '-') return false;
+        if (!std::ranges::all_of(comp, is_posix_portable_char)) return false;
+    }
+    return true;
+}
+
+static_assert(is_posix_portable_path("good_name.txt"));
+static_assert(!is_posix_portable_path("-leading-dash"));
+static_assert(!is_posix_portable_path("has space.txt"));
+static_assert(!is_posix_portable_path("component_longer_than_14"));
+
 bool check_path(std::string_view path, bool check_posix, bool check_extra) {
     if (path.empty()) {
         if (check_extra) {

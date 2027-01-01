@@ -19,10 +19,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(COREUTILS_BUILD_TESTS "Enable CTest integration suite" ON)
 
 set(COREUTILS_UTILITIES
-    base32 base64 basename cat chmod cksum comm cp cut date
+    b2sum base32 base64 basename cat chmod cksum comm cp csplit cut date
     df dirname du echo expand expr factor false fmt fold
     head join link ln ls md5sum mkdir mktemp mv nl
-    nproc numfmt od paste pathchk printf pwd readlink realpath rm
+    nproc numfmt od paste pathchk pr printf pwd readlink realpath rm
     rmdir seq sha256sum shuf sleep sort split stat sum tac
     tail tee test touch tr true truncate tsort unexpand uniq
     unlink wc yes

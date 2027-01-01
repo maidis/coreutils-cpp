@@ -85,7 +85,7 @@ jobs:
 
           rm -rf /tmp/haiku-build
 
-      - name: Cross-compile all 63 pure-C++26 utilities for Haiku x86_64
+      - name: Cross-compile all 66 pure-C++26 utilities for Haiku x86_64
         shell: bash
         run: |
           set -euo pipefail
@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           COUNT=$(ls -1 build-haiku/bin | wc -l)
           echo "Built ${COUNT} Haiku x86_64 utilities."
-          test "${COUNT}" -eq 63
+          test "${COUNT}" -eq 66
           file build-haiku/bin/sha256sum build-haiku/bin/factor build-haiku/bin/ls
           "${HAIKU_TOOLCHAIN_DIR}/bin/x86_64-unknown-haiku-readelf" -d build-haiku/bin/sha256sum | grep NEEDED
 

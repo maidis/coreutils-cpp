@@ -53,8 +53,7 @@ void fold_stream(std::istream& in, std::size_t width, bool break_spaces, bool co
                 col = 0;
             }
         }
-        std::cout << cur;
-        if (!in.eof()) std::cout.put('\n');
+        std::print("{}{}", cur, in.eof() ? "" : "\n");
     }
 }
 

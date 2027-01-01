@@ -1,5 +1,5 @@
 // dirname — strip last component from file name.
-// C++26 showcase: std::string_view, std::span, POSIX path semantics without heap allocation.
+// C++26 showcase: constexpr std::string_view slicing + static_assert self-tests, zero heap allocation.
 
 #include <print>
 #include <span>
@@ -8,7 +8,7 @@
 
 namespace {
 
-std::string_view compute_dirname(std::string_view path) noexcept {
+constexpr std::string_view compute_dirname(std::string_view path) noexcept {
     while (path.size() > 1 && (path.back() == '/' || path.back() == '\\')) {
         path.remove_suffix(1);
     }
@@ -20,6 +20,11 @@ std::string_view compute_dirname(std::string_view path) noexcept {
     }
     return path.empty() ? "/" : path;
 }
+
+static_assert(compute_dirname("/usr/bin/sort") == "/usr/bin");
+static_assert(compute_dirname("/usr/bin/") == "/usr");
+static_assert(compute_dirname("/") == "/");
+static_assert(compute_dirname("file.cpp") == ".");
 
 } // namespace
 

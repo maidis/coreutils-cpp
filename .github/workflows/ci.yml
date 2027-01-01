@@ -14,13 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify zero #ifdef, zero OS headers, and zero external dependencies across all 63 files
+      - name: Verify zero #ifdef, zero OS headers, and zero external dependencies across all 66 files
         shell: bash
         run: |
           set -euo pipefail
           COUNT=$(ls -1 */*.cpp | wc -l)
           echo "Checking ${COUNT} standalone C++26 utilities..."
-          test "${COUNT}" -eq 63
+          test "${COUNT}" -eq 66
 
           if grep -rnE '^\s*#\s*(if|ifdef|ifndef|elif|pragma)\b' */*.cpp; then
             echo "ERROR: Found preprocessor conditional or pragma! Utilities must be 100% #ifdef-free."
@@ -32,7 +32,7 @@ jobs:
             exit 1
           fi
 
-          echo "Purity check passed: 63/63 utilities are 100% pure Standard C++26."
+          echo "Purity check passed: 66/66 utilities are 100% pure Standard C++26."
 
   build-and-test:
     name: ${{ matrix.name }}
@@ -62,7 +62,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-15
 
-      - name: Configure & Build all 63 standalone C++26 utilities
+      - name: Configure & Build all 66 standalone C++26 utilities
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -72,7 +72,7 @@ jobs:
           fi
           cmake --build build --config Release --parallel 4
 
-      - name: Verify all 63 files compile directly without CMake (Linux)
+      - name: Verify all 66 files compile directly without CMake with -Werror (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -81,7 +81,7 @@ jobs:
           ls -1 */*.cpp | xargs -P4 -I{} bash -c '
             src="$1"
             name="$(basename "$src" .cpp)"
-            g++-15 -std=c++26 -O2 -Wall -Wextra -Wpedantic "$src" -o "/tmp/direct-bin/$name"
+            g++-15 -std=c++26 -O2 -Wall -Wextra -Wpedantic -Werror "$src" -o "/tmp/direct-bin/$name"
           ' _ {}
           python3 tests/test_runner.py --bin-dir /tmp/direct-bin
 

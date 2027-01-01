@@ -43,8 +43,7 @@ void tail_lines(std::istream& in, CountSpec spec) {
         std::uint64_t line_no = 1;
         while (std::getline(in, line)) {
             if (line_no >= spec.count) {
-                std::cout << line;
-                if (!in.eof()) std::cout << '\n';
+                std::print("{}{}", line, in.eof() ? "" : "\n");
             }
             ++line_no;
         }
@@ -58,7 +57,7 @@ void tail_lines(std::istream& in, CountSpec spec) {
         if (ring.size() == spec.count) ring.pop_front();
         ring.push_back(std::move(line));
     }
-    for (const auto& l : ring) std::cout << l;
+    for (const auto& l : ring) std::print("{}", l);
 }
 
 void tail_bytes(std::istream& in, CountSpec spec) {
