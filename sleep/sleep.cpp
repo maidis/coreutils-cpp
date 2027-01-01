@@ -2,9 +2,11 @@
 // C++26 showcase: std::chrono::duration<double>, std::this_thread::sleep_for,
 //                 concepts + if constexpr for portable std::from_chars, std::expected.
 
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <concepts>
 #include <cstdlib>
 #include <expected>
 #include <format>
@@ -17,9 +19,25 @@
 namespace {
 
 template <typename T>
-concept HasFloatFromChars = requires(const char* p, T& v) {
+concept HasFloatFromChars = std::floating_point<T> && requires(const char* p, T& v) {
     std::from_chars(p, p, v, std::chars_format::general);
 };
+
+// Function template ensures the discarded `if constexpr` branch is dependent
+// and never instantiated on standard libraries lacking floating-point from_chars.
+template <std::floating_point T>
+bool parse_float(std::string_view s, T& value) {
+    if constexpr (HasFloatFromChars<T>) {
+        if (s.starts_with('+')) s.remove_prefix(1);
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value, std::chars_format::general);
+        return ec == std::errc{} && ptr == s.data() + s.size();
+    } else {
+        const std::string tmp(s);
+        char* end = nullptr;
+        value = static_cast<T>(std::strtod(tmp.c_str(), &end));
+        return !tmp.empty() && end == tmp.c_str() + tmp.size();
+    }
+}
 
 std::expected<double, std::string> parse_seconds(std::string_view arg) {
     if (arg.empty()) return std::unexpected("empty duration");
@@ -36,21 +54,7 @@ std::expected<double, std::string> parse_seconds(std::string_view arg) {
     }
 
     double value = 0.0;
-    if constexpr (HasFloatFromChars<double>) {
-        if (arg.starts_with('+')) arg.remove_prefix(1);
-        auto [ptr, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), value);
-        if (ec != std::errc{} || ptr != arg.data() + arg.size()) {
-            return std::unexpected(std::format("invalid time interval '{}'", arg));
-        }
-    } else {
-        std::string tmp(arg);
-        char* end = nullptr;
-        value = std::strtod(tmp.c_str(), &end);
-        if (end != tmp.c_str() + tmp.size()) {
-            return std::unexpected(std::format("invalid time interval '{}'", arg));
-        }
-    }
-    if (std::isnan(value) || value < 0.0) {
+    if (!parse_float(arg, value) || std::isnan(value) || value < 0.0) {
         return std::unexpected(std::format("invalid time interval '{}'", arg));
     }
     return value * multiplier;
