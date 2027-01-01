@@ -64,17 +64,46 @@ void tail_lines(std::istream& in, CountSpec spec) {
 }
 
 void tail_bytes(std::istream& in, CountSpec spec) {
-    std::string data;
     std::array<char, 65536> buf{};
-    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
-        data.append(buf.data(), static_cast<std::size_t>(in.gcount()));
-    }
     if (spec.from_start) {
-        const std::size_t off = (spec.count <= 1) ? 0 : static_cast<std::size_t>(std::min<std::uint64_t>(spec.count - 1, data.size()));
-        std::cout.write(data.data() + off, static_cast<std::streamsize>(data.size() - off));
+        // O(1) memory streaming skip for -c +N
+        std::uint64_t skip = (spec.count <= 1) ? 0 : (spec.count - 1);
+        while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+            const auto n = static_cast<std::uint64_t>(in.gcount());
+            if (skip >= n) {
+                skip -= n;
+                continue;
+            }
+            std::cout.write(buf.data() + skip, static_cast<std::streamsize>(n - skip));
+            skip = 0;
+        }
+        return;
+    }
+
+    if (spec.count == 0) return;
+    // O(K) circular ring buffer for -c N (never buffers whole file)
+    const auto cap = static_cast<std::size_t>(spec.count);
+    std::vector<char> ring(cap);
+    std::size_t pos = 0;
+    std::uint64_t total = 0;
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        const auto n = static_cast<std::size_t>(in.gcount());
+        total += n;
+        if (n >= cap) {
+            std::copy_n(buf.data() + (n - cap), cap, ring.data());
+            pos = 0;
+        } else {
+            const std::size_t first = std::min(n, cap - pos);
+            std::copy_n(buf.data(), first, ring.data() + pos);
+            if (n > first) std::copy_n(buf.data() + first, n - first, ring.data());
+            pos = (pos + n) % cap;
+        }
+    }
+    if (total <= cap) {
+        std::cout.write(ring.data(), static_cast<std::streamsize>(total));
     } else {
-        const std::size_t take = static_cast<std::size_t>(std::min<std::uint64_t>(spec.count, data.size()));
-        std::cout.write(data.data() + (data.size() - take), static_cast<std::streamsize>(take));
+        std::cout.write(ring.data() + pos, static_cast<std::streamsize>(cap - pos));
+        if (pos > 0) std::cout.write(ring.data(), static_cast<std::streamsize>(pos));
     }
 }
 

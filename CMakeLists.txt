@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(coreutils-cpp
-    VERSION 3.3.0
+    VERSION 3.4.0
     DESCRIPTION "Textbook Modern C++26 & Standard Library implementations of classic Core Utilities"
     LANGUAGES CXX
 )

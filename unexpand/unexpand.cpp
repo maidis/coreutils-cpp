@@ -139,5 +139,7 @@ int main(int argc, char* argv[]) {
             unexpand_stream(in, tab_stop, convert_all);
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "unexpand: write error"); return 1; }
     return status;
 }

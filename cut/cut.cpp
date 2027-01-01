@@ -219,5 +219,7 @@ int main(int argc, char* argv[]) {
             process(in, mode, *ranges, delim, only_delim, out_delim);
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "cut: write error"); return 1; }
     return status;
 }

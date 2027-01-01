@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <limits>
 #include <optional>
 #include <print>
 #include <regex>
@@ -29,6 +30,45 @@ bool is_truthy(std::string_view s) noexcept {
     if (auto n = to_int(s)) return *n != 0;
     return true;
 }
+
+[[nodiscard]] constexpr std::expected<std::int64_t, std::string_view> checked_add(std::int64_t a, std::int64_t b) noexcept {
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if ((b > 0 && a > kMax - b) || (b < 0 && a < kMin - b)) return std::unexpected("integer overflow");
+    return a + b;
+}
+
+[[nodiscard]] constexpr std::expected<std::int64_t, std::string_view> checked_sub(std::int64_t a, std::int64_t b) noexcept {
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if ((b < 0 && a > kMax + b) || (b > 0 && a < kMin + b)) return std::unexpected("integer overflow");
+    return a - b;
+}
+
+[[nodiscard]] constexpr std::expected<std::int64_t, std::string_view> checked_mul(std::int64_t a, std::int64_t b) noexcept {
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if (a == 0 || b == 0) return 0;
+    if (a > 0) {
+        if (b > 0 ? (a > kMax / b) : (b < kMin / a)) return std::unexpected("integer overflow");
+    } else {
+        if (b > 0 ? (a < kMin / b) : (b < kMax / a)) return std::unexpected("integer overflow");
+    }
+    return a * b;
+}
+
+[[nodiscard]] constexpr std::expected<std::int64_t, std::string_view> checked_div(std::int64_t a, std::int64_t b, bool mod) noexcept {
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if (b == 0) return std::unexpected("division by zero");
+    if (a == kMin && b == -1) return std::unexpected("integer overflow");
+    return mod ? (a % b) : (a / b);
+}
+
+static_assert(!checked_add(std::numeric_limits<std::int64_t>::max(), 1).has_value());
+static_assert(!checked_sub(std::numeric_limits<std::int64_t>::min(), 1).has_value());
+static_assert(!checked_mul(std::numeric_limits<std::int64_t>::max(), 2).has_value());
+static_assert(!checked_div(std::numeric_limits<std::int64_t>::min(), -1, false).has_value());
+static_assert(checked_add(2, 3) == 5);
 
 class Evaluator {
 public:
@@ -108,7 +148,9 @@ private:
             if (!rhs) return rhs;
             auto a = to_int(*lhs), b = to_int(*rhs);
             if (!a || !b) return std::unexpected("non-integer argument");
-            *lhs = std::to_string(op == "+" ? (*a + *b) : (*a - *b));
+            const auto res = (op == "+") ? checked_add(*a, *b) : checked_sub(*a, *b);
+            if (!res) return std::unexpected(std::string(res.error()));
+            *lhs = std::to_string(*res);
         }
         return lhs;
     }
@@ -122,11 +164,9 @@ private:
             if (!rhs) return rhs;
             auto a = to_int(*lhs), b = to_int(*rhs);
             if (!a || !b) return std::unexpected("non-integer argument");
-            if (op == "*") *lhs = std::to_string(*a * *b);
-            else {
-                if (*b == 0) return std::unexpected("division by zero");
-                *lhs = std::to_string(op == "/" ? (*a / *b) : (*a % *b));
-            }
+            const auto res = (op == "*") ? checked_mul(*a, *b) : checked_div(*a, *b, op == "%");
+            if (!res) return std::unexpected(std::string(res.error()));
+            *lhs = std::to_string(*res);
         }
         return lhs;
     }

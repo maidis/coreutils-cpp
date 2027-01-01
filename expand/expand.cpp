@@ -108,5 +108,7 @@ int main(int argc, char* argv[]) {
             expand_stream(in, tab_stop, initial_only);
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "expand: write error"); return 1; }
     return status;
 }

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -102,6 +103,12 @@ int main(int argc, char* argv[]) {
             std::println("{} {} -", crc, bytes);
             continue;
         }
+        std::error_code ec;
+        if (std::filesystem::is_directory(path, ec)) {
+            std::println(stderr, "cksum: {}: Is a directory", path);
+            status = 1;
+            continue;
+        }
         std::ifstream in(std::string(path), std::ios::binary);
         if (!in) {
             std::println(stderr, "cksum: {}: No such file or directory", path);
@@ -109,6 +116,7 @@ int main(int argc, char* argv[]) {
             continue;
         }
         const auto [crc, bytes] = crc32_stream(in);
+        if (in.bad()) { std::println(stderr, "cksum: {}: read error", path); status = 1; continue; }
         std::println("{} {} {}", crc, bytes, path);
     }
     return status;

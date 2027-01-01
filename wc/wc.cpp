@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -138,6 +139,12 @@ int main(int argc, char* argv[]) {
             total.bytes += c.bytes; total.max_line = std::max(total.max_line, c.max_line);
             rows.emplace_back(c, implicit_stdin ? std::string_view{} : path);
         } else {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                std::println(stderr, "wc: {}: Is a directory", path);
+                status = 1;
+                continue;
+            }
             std::ifstream in(std::string(path), std::ios::binary);
             if (!in) {
                 std::println(stderr, "wc: {}: No such file or directory", path);
@@ -145,6 +152,11 @@ int main(int argc, char* argv[]) {
                 continue;
             }
             const Counts c = count_stream(in);
+            if (in.bad()) {
+                std::println(stderr, "wc: {}: read error", path);
+                status = 1;
+                continue;
+            }
             total.lines += c.lines; total.words += c.words; total.chars += c.chars;
             total.bytes += c.bytes; total.max_line = std::max(total.max_line, c.max_line);
             rows.emplace_back(c, path);

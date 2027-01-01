@@ -367,6 +367,36 @@ def main() -> int:
         r.check(norm(r.run("sort", ["-k2,2n"], stdin=b"a 10\nb 2\nc 1\n").stdout) == b"c 1\nb 2\na 10\n", "sort:-k2,2n")
         r.check(norm(r.run("sort", ["-h"], stdin=b"2K\n1M\n500\n").stdout) == b"500\n2K\n1M\n", "sort:-h")
 
+        # 13. Adversarial tests: integer overflow, directories as file inputs, RFC 4648 errors, multi-chunk streaming
+        for expr_args, lbl in [
+            (["9223372036854775807", "+", "1"], "adv:expr:add_ovf"),
+            (["-9223372036854775808", "-", "1"], "adv:expr:sub_ovf"),
+            (["9223372036854775807", "*", "2"], "adv:expr:mul_ovf"),
+            (["-9223372036854775808", "/", "-1"], "adv:expr:div_ovf"),
+        ]:
+            er = r.run("expr", expr_args)
+            r.check(er.returncode != 0 and b"overflow" in er.stderr.lower(), lbl, f"rc={er.returncode} err={er.stderr!r}")
+
+        for u in ("cat", "wc", "cksum", "sum", "md5sum", "sha256sum", "b2sum", "base64", "base32"):
+            dr = r.run(u, [str(tmp)])
+            r.check(dr.returncode != 0 and b"directory" in dr.stderr.lower(), f"adv:dir:{u}", f"rc={dr.returncode} err={dr.stderr!r}")
+
+        for bad_b64 in (b"A", b"Zg=", b"Zg==A"):
+            r.check(r.run("base64", ["-d"], stdin=bad_b64).returncode != 0, f"adv:b64:{bad_b64.decode()}")
+        for bad_b32 in (b"A", b"MY="):
+            r.check(r.run("base32", ["-d"], stdin=bad_b32).returncode != 0, f"adv:b32:{bad_b32.decode()}")
+
+        # Multi-chunk (>64 KiB) O(1)/O(K) streaming verification
+        big_no_lf = bytes(b for b in range(256) if b != 10) * 600  # ~153 KiB
+        big_f = tmp / "stream_153k.bin"
+        big_f.write_bytes(big_no_lf)
+        b64_big = r.run("base64", [str(big_f)]).stdout
+        r.check(r.run("base64", ["-d"], stdin=b64_big).stdout == big_no_lf, "adv:stream:base64_153k")
+        b32_big = r.run("base32", [str(big_f)]).stdout
+        r.check(r.run("base32", ["-d"], stdin=b32_big).stdout == big_no_lf, "adv:stream:base32_153k")
+        r.check(r.run("tail", ["-c", "37", str(big_f)]).stdout == big_no_lf[-37:], "adv:stream:tail_ring")
+        r.check(r.run("tail", ["-c", "+100001", str(big_f)]).stdout == big_no_lf[100000:], "adv:stream:tail_plus")
+
         print(f"coreutils-cpp C++26 test summary: {r.passed} passed, {r.failed} failed.")
         return 0 if r.failed == 0 else 1
 

@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -94,11 +95,18 @@ int main(int argc, char* argv[]) {
         std::ifstream fin;
         std::istream* in = &std::cin;
         if (path != "-") {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                std::println(stderr, "sum: {}: Is a directory", path);
+                status = 1;
+                continue;
+            }
             fin.open(std::string(path), std::ios::binary);
             if (!fin) { std::println(stderr, "sum: {}: No such file", path); status = 1; continue; }
             in = &fin;
         }
         const auto [sum, blocks] = checksum_stream(*in, sysv);
+        if (in->bad()) { std::println(stderr, "sum: {}: read error", path); status = 1; continue; }
         const bool show_name = !implicit_stdin && (files.size() > 1 || sysv);
         if (sysv) {
             if (show_name) std::println("{} {} {}", sum, blocks, path);

@@ -5,6 +5,7 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -179,11 +180,21 @@ int main(int argc, char* argv[]) {
 
     for (std::string_view path : files) {
         if (path == "-") {
-            std::println("{}  -", hash_stream(std::cin));
+            const auto h = hash_stream(std::cin);
+            if (std::cin.bad()) { std::println(stderr, "sha256sum: -: read error"); status = 1; continue; }
+            std::println("{}  -", h);
         } else {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                std::println(stderr, "sha256sum: {}: Is a directory", path);
+                status = 1;
+                continue;
+            }
             std::ifstream in(std::string(path), std::ios::binary);
             if (!in) { std::println(stderr, "sha256sum: {}: No such file", path); status = 1; continue; }
-            std::println("{}  {}", hash_stream(in), path);
+            const auto h = hash_stream(in);
+            if (in.bad()) { std::println(stderr, "sha256sum: {}: read error", path); status = 1; continue; }
+            std::println("{}  {}", h, path);
         }
     }
     return status;

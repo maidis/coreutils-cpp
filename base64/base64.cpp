@@ -1,14 +1,14 @@
-// base64 — RFC 4648 Base64 encode/decode.
-// C++26 showcase: consteval decode LUT, constexpr std::string & std::expected self-tests, monadic error handling.
+// base64 — RFC 4648 Base64 encode/decode with O(1)-memory streaming.
+// C++26 showcase: consteval decode LUT, constexpr std::string & std::expected self-tests, streaming encoder/decoder.
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <print>
 #include <span>
 #include <string>
@@ -29,61 +29,127 @@ consteval std::array<std::int8_t, 256> make_decode_lut() {
 
 constexpr auto kDecodeLut = make_decode_lut();
 
-constexpr std::string encode(std::string_view in, std::size_t wrap) {
-    if (in.empty()) return {};
-    const std::size_t raw_len = ((in.size() + 2) / 3) * 4;
-    std::string out;
-    out.reserve(raw_len + (wrap > 0 ? (raw_len / wrap + 2) : 0));
-    std::size_t col = 0;
-    auto push = [&](char c) {
+class Base64Encoder {
+public:
+    constexpr explicit Base64Encoder(std::size_t wrap) noexcept : wrap_(wrap) {}
+
+    constexpr void feed(std::string_view in, std::string& out) {
+        for (unsigned char ch : in) {
+            rem_[rem_len_++] = ch;
+            if (rem_len_ == 3) {
+                emit_triple(rem_[0], rem_[1], rem_[2], 3, out);
+                rem_len_ = 0;
+            }
+        }
+    }
+
+    constexpr void finish(std::string& out) {
+        if (rem_len_ > 0) {
+            emit_triple(rem_[0], rem_len_ > 1 ? rem_[1] : 0, 0, rem_len_, out);
+            rem_len_ = 0;
+        }
+        if (wrap_ > 0 && col_ > 0) {
+            out.push_back('\n');
+            col_ = 0;
+        }
+    }
+
+private:
+    std::size_t wrap_;
+    std::size_t col_ = 0;
+    std::array<std::uint8_t, 3> rem_{};
+    std::size_t rem_len_ = 0;
+
+    constexpr void push(char c, std::string& out) {
         out.push_back(c);
-        if (wrap > 0 && ++col == wrap) { out.push_back('\n'); col = 0; }
-    };
-    for (std::size_t i = 0; i < in.size(); i += 3) {
-        const std::uint32_t b0 = static_cast<unsigned char>(in[i]);
-        const std::uint32_t b1 = (i + 1 < in.size()) ? static_cast<unsigned char>(in[i + 1]) : 0;
-        const std::uint32_t b2 = (i + 2 < in.size()) ? static_cast<unsigned char>(in[i + 2]) : 0;
+        if (wrap_ > 0 && ++col_ == wrap_) {
+            out.push_back('\n');
+            col_ = 0;
+        }
+    }
+
+    constexpr void emit_triple(std::uint32_t b0, std::uint32_t b1, std::uint32_t b2, std::size_t count, std::string& out) {
         const std::uint32_t v = (b0 << 16) | (b1 << 8) | b2;
-        push(kAlpha[(v >> 18) & 0x3FU]);
-        push(kAlpha[(v >> 12) & 0x3FU]);
-        push((i + 1 < in.size()) ? kAlpha[(v >> 6) & 0x3FU] : '=');
-        push((i + 2 < in.size()) ? kAlpha[v & 0x3FU] : '=');
+        push(kAlpha[(v >> 18) & 0x3FU], out);
+        push(kAlpha[(v >> 12) & 0x3FU], out);
+        push((count > 1) ? kAlpha[(v >> 6) & 0x3FU] : '=', out);
+        push((count > 2) ? kAlpha[v & 0x3FU] : '=', out);
     }
-    if (wrap > 0 && col > 0) out.push_back('\n');
-    return out;
-}
+};
 
-constexpr std::expected<std::string, std::string> decode(std::string_view in, bool ignore_garbage) {
+class Base64Decoder {
+public:
+    constexpr explicit Base64Decoder(bool ignore_garbage) noexcept : ignore_garbage_(ignore_garbage) {}
+
+    [[nodiscard]] constexpr std::expected<void, std::string> feed(std::string_view in, std::string& out) {
+        for (unsigned char ch : in) {
+            if (ch == '\n' || ch == '\r') continue;
+            if (ch == '=') {
+                seen_pad_ = true;
+                ++pad_count_;
+                if (pad_count_ > 2) return std::unexpected("invalid input");
+                continue;
+            }
+            const std::int8_t v = kDecodeLut[ch];
+            if (v < 0) {
+                if (ignore_garbage_) continue;
+                return std::unexpected("invalid input");
+            }
+            if (seen_pad_) return std::unexpected("invalid input");
+            acc_ = (acc_ << 6) | static_cast<std::uint32_t>(v);
+            bits_ += 6;
+            ++data_chars_;
+            if (bits_ >= 8) {
+                bits_ -= 8;
+                out.push_back(static_cast<char>((acc_ >> bits_) & 0xFFU));
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] constexpr std::expected<void, std::string> finish() const {
+        if ((data_chars_ % 4) == 1) return std::unexpected("invalid input");
+        if (seen_pad_ && ((data_chars_ + pad_count_) % 4) != 0) return std::unexpected("invalid input");
+        return {};
+    }
+
+private:
+    bool ignore_garbage_;
+    std::uint32_t acc_ = 0;
+    int bits_ = 0;
+    std::size_t data_chars_ = 0;
+    std::size_t pad_count_ = 0;
+    bool seen_pad_ = false;
+};
+
+[[nodiscard]] constexpr std::string encode(std::string_view in, std::size_t wrap) {
     std::string out;
-    out.reserve((in.size() / 4) * 3);
-    std::uint32_t acc = 0;
-    int bits = 0;
-    for (unsigned char ch : in) {
-        if (ch == '\n' || ch == '\r' || ch == '=') continue;
-        const std::int8_t v = kDecodeLut[ch];
-        if (v < 0) {
-            if (ignore_garbage) continue;
-            return std::unexpected("invalid input");
-        }
-        acc = (acc << 6) | static_cast<std::uint32_t>(v);
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            out.push_back(static_cast<char>((acc >> bits) & 0xFFU));
-        }
-    }
+    Base64Encoder enc(wrap);
+    enc.feed(in, out);
+    enc.finish(out);
     return out;
 }
 
-// Compile-time RFC 4648 self-verification using constexpr std::string & std::expected.
+[[nodiscard]] constexpr std::expected<std::string, std::string> decode(std::string_view in, bool ignore_garbage) {
+    std::string out;
+    Base64Decoder dec(ignore_garbage);
+    if (auto r = dec.feed(in, out); !r) return std::unexpected(r.error());
+    if (auto r = dec.finish(); !r) return std::unexpected(r.error());
+    return out;
+}
+
+// Compile-time RFC 4648 self-verification (valid & invalid vectors).
 static_assert(encode("", 0).empty());
 static_assert(encode("foobar", 0) == "Zm9vYmFy");
 static_assert(decode("Zm9vYmFy", false) == "foobar");
 static_assert(!decode("!!!", false).has_value());
+static_assert(!decode("A", false).has_value());
+static_assert(!decode("Zg=", false).has_value());
 
 } // namespace
 
 int main(int argc, char* argv[]) {
+    namespace fs = std::filesystem;
     const std::span args(argv, static_cast<std::size_t>(argc));
     bool do_decode = false;
     bool ignore_garbage = false;
@@ -118,12 +184,21 @@ int main(int argc, char* argv[]) {
             }
             continue;
         }
+        if (!opts_done && arg.starts_with("--")) {
+            std::println(stderr, "base64: unrecognized option '{}'", arg);
+            return 1;
+        }
         file = arg;
     }
 
     std::ifstream fin;
     std::istream* in = &std::cin;
     if (file != "-") {
+        std::error_code ec;
+        if (fs::is_directory(file, ec)) {
+            std::println(stderr, "base64: {}: Is a directory", file);
+            return 1;
+        }
         fin.open(std::string(file), std::ios::binary);
         if (!fin) { std::println(stderr, "base64: {}: No such file", file); return 1; }
         in = &fin;
@@ -131,24 +206,40 @@ int main(int argc, char* argv[]) {
 
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
-    std::string data;
-    std::array<char, 65536> buf{};
-    while (in->read(buf.data(), static_cast<std::streamsize>(buf.size())) || in->gcount() > 0) {
-        data.append(buf.data(), static_cast<std::size_t>(in->gcount()));
-    }
+
+    std::array<char, 49152> buf{}; // 48 KiB (exact multiple of 3 bytes for O(1)-memory streaming)
+    std::string out;
+    out.reserve(68000);
+
     if (do_decode) {
-        return decode(data, ignore_garbage)
-            .transform([](const std::string& out) {
-                std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
-                return 0;
-            })
-            .or_else([](std::string_view err) -> std::expected<int, std::string> {
-                std::println(stderr, "base64: {}", err);
+        Base64Decoder dec(ignore_garbage);
+        while (in->read(buf.data(), static_cast<std::streamsize>(buf.size())) || in->gcount() > 0) {
+            out.clear();
+            if (auto r = dec.feed(std::string_view(buf.data(), static_cast<std::size_t>(in->gcount())), out); !r) {
+                std::println(stderr, "base64: {}", r.error());
                 return 1;
-            })
-            .value();
+            }
+            if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+        }
+        if (in->bad()) { std::println(stderr, "base64: read error"); return 1; }
+        if (auto r = dec.finish(); !r) {
+            std::println(stderr, "base64: {}", r.error());
+            return 1;
+        }
+    } else {
+        Base64Encoder enc(wrap);
+        while (in->read(buf.data(), static_cast<std::streamsize>(buf.size())) || in->gcount() > 0) {
+            out.clear();
+            enc.feed(std::string_view(buf.data(), static_cast<std::size_t>(in->gcount())), out);
+            if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+        }
+        if (in->bad()) { std::println(stderr, "base64: read error"); return 1; }
+        out.clear();
+        enc.finish(out);
+        if (!out.empty()) std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
     }
-    const std::string out = encode(data, wrap);
-    std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
+
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "base64: write error"); return 1; }
     return 0;
 }

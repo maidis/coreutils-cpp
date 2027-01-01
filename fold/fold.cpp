@@ -139,5 +139,7 @@ int main(int argc, char* argv[]) {
             fold_stream(in, width, break_spaces, count_bytes);
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "fold: write error"); return 1; }
     return status;
 }

@@ -116,5 +116,7 @@ int main(int argc, char* argv[]) {
             number_stream(in, opts, line_no);
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "nl: write error"); return 1; }
     return status;
 }

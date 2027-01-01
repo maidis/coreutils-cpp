@@ -41,4 +41,22 @@ This document explains *why* `coreutils-cpp` is structured the way it is — and
 * **Decision:** Never rely on GNU `__int128`, unaligned pointer casts, or `memcpy`-based endian hacks.
 * **Why:**
   * Use `std::bit_cast` + `std::byteswap` + `std::endian::native` (`<bit>`) for zero-cost, `constexpr`-safe, UB-free endian loads (`md5sum`, `sha256sum`, `b2sum`).
-  * Use overflow-free portable 64-bit modular multiplication in `factor` so `-Wpedantic` and MSVC compile identically with zero UB under UBSan.
+  * Use overflow-free portable 64-bit modular multiplication in `factor` and overflow-checked `constexpr` arithmetic in `expr` so `-Wpedantic`, MSVC, and UBSan remain 100% UB-free even on adversarial inputs (`INT64_MAX + 1`, `INT64_MIN / -1`).
+
+## ADR-006: Honest Standard Attribution (C++17 → C++26)
+
+* **Decision:** Compile all utilities with `-std=c++26` (MSVC `/std:c++latest`) while honestly documenting which standard introduced each feature rather than pretending every idiom is brand-new to C++26.
+* **Breakdown:**
+  * **C++17 foundations:** `std::filesystem`, `std::string_view`, `std::optional`, `std::from_chars`.
+  * **C++20 core:** `std::span`, `std::ranges`/`std::views`, `std::format`, `consteval`, `<bit>` (`std::rotl`/`std::rotr`/`std::bit_cast`), `<chrono>` calendar types & `clock_cast`, `concept` + `if constexpr`.
+  * **C++23 ergonomics:** `std::print`/`std::println`, `std::expected` (with monadic `.transform`/`.or_else`), `std::byteswap`, `constexpr` `std::string`/`std::expected` self-tests.
+  * **C++26 target & forward-compatibility:** Built and tested strictly under C++26 across GCC 15/16, Apple Clang, MSVC, and Haiku GCC 15.3, adopting universally supported C++26 features as toolchains converge while tracking C++29 WG21 proposals in [README.md](../README.md).
+
+## ADR-007: Known ISO C++ Boundary — Windows `stdin`/`stdout` Binary Mode
+
+* **Decision:** Never add `#ifdef _WIN32` + `_setmode(_fileno(stdout), _O_BINARY)`. Document the limitation openly instead.
+* **Why:**
+  * ISO C++ provides `std::ios::binary` for `std::ifstream`/`std::ofstream`, so file-based operations (`cp`, `md5sum FILE`, `sha256sum FILE`, `b2sum FILE`, `cksum FILE`, `base64 FILE`) are 100% binary-safe on Windows.
+  * However, ISO C++ **still has no standard way** to switch the pre-opened standard streams (`std::cin` / `std::cout`) to binary mode on Windows, where the CRT translates `\n` (`0x0A`) to `\r\n` (`0x0D 0x0A`).
+  * Rather than hiding this with a Win32 `#ifdef` or silently working around it, we treat it as an instructive, documented gap in the C++ standard itself: on Windows, prefer file operands over raw binary pipes.
+

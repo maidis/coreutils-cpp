@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -111,7 +112,14 @@ int main(int argc, char* argv[]) {
     for (std::string_view path : files) {
         if (path == "-") {
             copy_stream(std::cin, opts, line_no, prev_blank);
+            if (std::cin.bad()) { std::println(stderr, "cat: -: read error"); status = 1; }
         } else {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                std::println(stderr, "cat: {}: Is a directory", path);
+                status = 1;
+                continue;
+            }
             std::ifstream in(std::string(path), std::ios::binary);
             if (!in) {
                 std::println(stderr, "cat: {}: No such file or directory", path);
@@ -119,7 +127,10 @@ int main(int argc, char* argv[]) {
                 continue;
             }
             copy_stream(in, opts, line_no, prev_blank);
+            if (in.bad()) { std::println(stderr, "cat: {}: read error", path); status = 1; }
         }
     }
+    std::cout.flush();
+    if (!std::cout) { std::println(stderr, "cat: write error"); return 1; }
     return status;
 }

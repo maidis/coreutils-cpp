@@ -146,7 +146,8 @@ int main(int argc, char* argv[]) {
             }
             std::fwrite(in_buf.data(), 1, n, stdout);
         }
-        return 0;
+        std::fflush(stdout);
+        return (std::ferror(stdin) || std::ferror(stdout)) ? 1 : 0;
     }
 
     std::string out_buf;
@@ -165,5 +166,6 @@ int main(int argc, char* argv[]) {
         }
         std::fwrite(out_buf.data(), 1, out_buf.size(), stdout);
     }
-    return 0;
+    std::fflush(stdout);
+    return (std::ferror(stdin) || std::ferror(stdout)) ? 1 : 0;
 }
