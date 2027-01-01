@@ -108,9 +108,9 @@ def main() -> int:
         r.check(r.run("mkdir", ["-p", str(d / "a" / "b")]).returncode == 0 and (d / "a" / "b").is_dir(), "mkdir:-p")
         f1 = d / "f1.txt"
         r.check(r.run("touch", [str(f1)]).returncode == 0 and f1.exists(), "touch")
-        f1.write_text("hello filesystem\n", encoding="utf-8")
+        f1.write_bytes(b"hello filesystem\n")
         f2 = d / "f2.txt"
-        r.check(r.run("cp", [str(f1), str(f2)]).returncode == 0 and f2.read_text() == "hello filesystem\n", "cp")
+        r.check(r.run("cp", [str(f1), str(f2)]).returncode == 0 and f2.read_bytes() == b"hello filesystem\n", "cp")
         f3 = d / "f3.txt"
         r.check(r.run("mv", [str(f2), str(f3)]).returncode == 0 and f3.exists() and not f2.exists(), "mv")
         hl = d / "hl.txt"
