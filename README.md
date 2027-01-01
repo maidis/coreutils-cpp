@@ -212,6 +212,24 @@ If you **do** want to build them in C++ today using third-party libraries (prior
 
 ---
 
+## Future C++ Standards: What WG21 Proposals Could Unlock
+
+Several currently deferred utilities (or limitations in our pure-`std` implementations) map directly to active or notable **ISO C++ (WG21)** proposals. As these land in **C++29 and beyond**, more utilities can be implemented in 100% pure standard C++:
+
+| WG21 Proposal / Study Group | Capability | Commands Unlocked / Improved | Current Status |
+| --- | --- | --- | --- |
+| [**P1750**](https://wg21.link/p1750) (*Process Management*) | Standard cross-platform child process spawning, pipes, termination & exit status (`std::process`) | `env`, `timeout`, `kill`, `nohup`, `nice` | In discussion / proposal pipeline |
+| [**P1275**](https://wg21.link/p1275) & [**P3474**](https://wg21.link/p3474) (*Hostile Environment / `std::environment`*) | Safe, portable environment variable enumeration and UTF-8 command-line arguments | `printenv`, `env` (and cleaner UTF-8 `argv` across all tools) | Exploratory / LEWG evolution |
+| [**P0260**](https://wg21.link/p0260) & Networking on C++26 `std::execution` ([P2300](https://wg21.link/p2300)) | Standard asynchronous networking, host resolution & system host name | `hostname` | Targeted for C++29+ on top of C++26 senders/receivers |
+| [**P0539**](https://wg21.link/p0539) / [**P1889**](https://wg21.link/p1889) (*Wide & Arbitrary-Precision Integers*) | Standard `wide_int` / arbitrary-precision numeric types | Arbitrary-precision `factor`, `expr`, `seq` | Exploratory / SG6 Numerics |
+| **SG16** (*Unicode Study Group* — Unicode text & modern regex) | Grapheme segmentation, Unicode display width, locale-aware collation, modern regex replacing `std::regex` | `csplit`, `ptx`, plus full Unicode `wc -L`, `fold`, `cut -c`, `tr`, `sort` | Active multi-release roadmap (C++29+) |
+| [**P3391**](https://wg21.link/p3391) (*`constexpr std::format`*) & `<chrono>` `tzdb` rollout | Compile-time formatting & universal `std::chrono::current_zone()` support across all stdlibs | Full local-timezone `date`, `stat`, `ls` | Active in C++26/C++29 & stdlib implementations |
+| [**P1031**](https://wg21.link/p1031) (*LLFIO — Low-Level File I/O*) | Storage barriers (`fsync`), direct/unbuffered I/O, named pipes | `sync`, `mkfifo`, `dd`, `shred` | Standardization wound down; available standalone as [LLFIO](https://ned14.github.io/llfio/) |
+
+> **Unlikely to ever be standardized:** Kernel- or OS-specific administration tools such as `chcon`/`runcon` (Linux SELinux), `chroot`, `mknod`, `stty` (`termios`), and OS account/session databases (`chown`, `chgrp`, `id`, `groups`, `who`, `users`, `pinky`) will almost certainly remain outside the ISO C++ standard.
+
+---
+
 ## License
 
 Licensed under the [Boost Software License 1.0](LICENSE).
